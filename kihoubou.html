@@ -86,7 +86,7 @@ function acceleratedRenderer(image) {
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
   if(gl.getError()!==gl.NO_ERROR)return null;
   const powerOfTwo=n=>(n&(n-1))===0;
-  if(armored && powerOfTwo(image.width) && powerOfTwo(image.height)){
+  if(powerOfTwo(image.width) && powerOfTwo(image.height)){
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     const ext=gl.getExtension('EXT_texture_filter_anisotropic')||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
@@ -145,7 +145,9 @@ const weights = Float32Array.from(unpack(model.weight, Uint8Array), n => n/255);
 const vertexTint = Float32Array.from(unpack(model.shade, Uint8Array), n => n/230);
 const world = new Float32Array(rest.length), projected = new Float32Array(rest.length);
 const tau = 2*Math.PI, clamp = (n,a,b) => Math.min(b,Math.max(a,n));
+const shrimp = model.species === 'takaebi';
 const armored = model.species === 'kihoubou';
+const specular = model.specular ? unpack(model.specular,Uint8Array) : null;
 const faceType = model.translucent ? unpack(model.translucent,Uint8Array) : new Uint8Array(indices.length/3);
 const solidFaces = [], finFaces = [];
 for(let offset=0;offset<indices.length;offset+=3){
@@ -170,14 +172,14 @@ function surfaceNormals(){
   }
   return result;
 }
-const modes = [
+const modes = shrimp ? shrimpModes : [
  ['swim','ゆったり泳ぐ'],['power','全速で泳ぐ'],['turn','曲がる'],['hover','止まる'],
  ['open','口・えら・ひれを開く'],['bite','くわえて首を振る'],['hooked','掛かって暴れる'],
  ['tired','弱って横倒し'],['air','空中で暴れる'],['landed','床で跳ねる']
 ];
 let mode='swim', time=0, previous=0, playing=true, slow=false, dirty=true;
 let yaw=-.15, pitch=.09, zoom=1, autoOrbit=false, view='side';
-let inspectHead=false, photo;
+let inspectHead=false, photo, shrimpFocus='side';
 let texels, textureWidth, frameBuffer, pixels, depth, gpu;
 let mouthVertex=0, distance=Infinity;
 for(let i=0;i<rest.length;i+=3){
@@ -191,16 +193,26 @@ function viewState(){
 }
 function setView(id){
   autoOrbit=false; view=id;
+  if(shrimp){
+    shrimpFocus=id;[yaw,pitch]=shrimpViews[id];zoom=1;dirty=true;viewState();return;
+  }
   if(inspectHead||id==='head')zoom=1;
   inspectHead=id==='head';
-  [yaw,pitch]=({side:[-.15,.09],front:[-Math.PI/2,.03],top:[0,Math.PI/2],head:[-.53,-.13],belly:[0,-Math.PI/2]})[id];
+  const headAngle=armored?[-.53,-.13]:[mode==='open'?-1.13:-.63,.06];
+  [yaw,pitch]=({side:[-.15,.09],front:[-Math.PI/2,.03],top:[0,Math.PI/2],head:headAngle,belly:[0,-Math.PI/2]})[id];
   dirty=true;viewState();
 }
 function selectMotion(id){
   mode=id;time=0;zoom=1;dirty=true;
-  if(inspectHead)setView('side');
   for(const b of document.querySelectorAll('[data-motion]'))pressed(b,b.dataset.motion===id);
-  if(id==='open'){
+  if(shrimp){
+    get('current').textContent=modes.find(item=>item[0]===id)[1];
+    get('motion-note').textContent=shrimpHints[id];return;
+  }
+  const keepHead=inspectHead && id==='open' && !armored;
+  if(inspectHead && !keepHead)setView('side');
+  if(keepHead)setView('head');
+  else if(id==='open'){
     // The searobin's mouth sits beneath its paired rostral projections.
     setView('front');yaw=armored?-1.04:-1.12;pitch=armored?-.34:.035;view='';viewState();
   }
@@ -226,7 +238,13 @@ canvas.onpointermove=e=>{
   const gap=contacts.size===2?separation():0;
   contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(gap>0){magnify(separation()/gap);return}
-  if(contacts.size===1){yaw+=(e.clientX-old.x)*.009;pitch=clamp(pitch+(e.clientY-old.y)*.008,-Math.PI/2,Math.PI/2);view='';autoOrbit=false;viewState();dirty=true}
+  if(contacts.size===1){
+    const dx=e.clientX-old.x;
+    // Touch drags the near surface; increasing yaw moves that surface left.
+    yaw+=(e.pointerType==='touch'?-dx:dx)*.009;
+    pitch=clamp(pitch+(e.clientY-old.y)*.008,-Math.PI/2,Math.PI/2);
+    view='';autoOrbit=false;viewState();dirty=true;
+  }
 };
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>contacts.delete(e.pointerId);
 canvas.addEventListener('wheel',e=>{e.preventDefault();magnify(Math.exp(-.0012*e.deltaY))},{passive:false});
@@ -244,10 +262,8 @@ canvas.onkeydown=e=>{
 function resize(){
   const accelerated=gpu&&!gpu.lost();
   const dpr=window.devicePixelRatio||1;
-  const ratio=armored
-    ?Math.min(Math.max(accelerated?1.65:1.25,dpr),accelerated||!playing?3:2.5,
-              3840/stage.clientWidth,2160/stage.clientHeight)
-    :Math.min(dpr,2.5,2300/stage.clientWidth,1500/stage.clientHeight);
+  const ratio=Math.min(Math.max(accelerated?1.65:1.25,dpr),accelerated||!playing?3:2.5,
+                       3840/stage.clientWidth,2160/stage.clientHeight);
   const w=Math.max(1,Math.round(stage.clientWidth*ratio)),h=Math.max(1,Math.round(stage.clientHeight*ratio));
   if(w!==canvas.width||h!==canvas.height){
     canvas.width=w;canvas.height=h;frameBuffer=null;dirty=true;
@@ -260,6 +276,7 @@ function resize(){
 // The centerline turns first at the head and progressively bends down the body.
 const stations=97, spineX=new Float32Array(stations),spineZ=new Float32Array(stations),tangents=new Float32Array(stations);
 function pose(){
+  if(shrimp){shrimpPose();return}
   const t=time, sw=Math.sin;
   let beat=armored?.83:1.05, swing=armored?.19:.205, bend=0, heading=0, roll=0, tilt=0;
   let shiftX=0, shiftY=3*sw(1.5*t), shiftZ=0, gape=.009+.008*sw(2.6*t), flare=.12;
@@ -352,14 +369,16 @@ function project(){
     const n=i/3;
     shade[n]=vertexTint[n]*(.82+.20*diffuse+.035*forward);
     const shine4=half*half*half*half,shine8=shine4*shine4;
-    shine[n]=(armored?6.2:11.5)*shine8*shine8;
+    const highlight=shine8*shine8;
+    shine[n]=specular?specular[n]*highlight*(specular[n]>30?highlight:1):(armored?6.2:11.5)*highlight;
     projected[i]=px;projected[i+1]=py;projected[i+2]=sp*y+cp*front;
     maxX=Math.max(maxX,Math.abs(px));lowY=Math.min(lowY,py);highY=Math.max(highY,py);
-    if(inspectHead && rest[i]<-134){
+    if(inspectHead && rest[i]<(armored?-134:-195)){
       headLeft=Math.min(headLeft,px);headRight=Math.max(headRight,px);
       headLow=Math.min(headLow,py);headHigh=Math.max(headHigh,py);
     }
   }
+  if(shrimp){frameShrimp();return}
   const headOn=Math.abs(Math.sin(yaw)*Math.cos(pitch));
   const focus=(mode==='open'?1.24:1)+.74*headOn**3;
   const base=Math.min(W/864,H/344)*focus;
@@ -457,7 +476,7 @@ function tick(t){
   const dt=previous?Math.min(.12,(t-previous)/1000):0;previous=t;
   if(playing)time+=dt*(slow?.25:1);
   if(autoOrbit)yaw+=dt*.45;
-  if(playing||autoOrbit||dirty){pose();project();render();dirty=false}
+  if((playing && !(shrimp && mode==='specimen'))||autoOrbit||dirty){pose();project();render();dirty=false}
   requestAnimationFrame(tick);
 }
 function loadSoftwareTexture(){
@@ -469,7 +488,8 @@ function loadSoftwareTexture(){
 async function start(){
   photo=new Image();photo.src=model.texture;await photo.decode();
   try{gpu=acceleratedRenderer(photo)}catch{gpu=null}
-  selectMotion('swim');viewState();get('status').hidden=true;requestAnimationFrame(tick);
+  if(shrimp)setView('side');
+  selectMotion(shrimp?'specimen':'swim');viewState();get('status').hidden=true;requestAnimationFrame(tick);
 }
 start().catch(e=>{get('status').textContent='モデルを読み込めませんでした。ページを再読み込みしてください。';console.error(e)});
 </script></body></html>
