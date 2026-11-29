@@ -62,6 +62,11 @@ h1 { margin:.24em 0 .3em; font-size:clamp(2.1rem,4.8vw,3.85rem); letter-spacing:
 @media(max-width:800px) {
   .game { grid-template-columns:1fr; }
 }
+.pr-film { margin-top:clamp(38px,6vw,70px); display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr); align-items:center; gap:clamp(20px,3.5vw,48px); }
+.pr-film p { margin:.7rem 0; max-width:27em; line-height:1.85; }
+.pr-film a { font-size:.92rem; }
+.pr-film video { display:block; width:100%; height:auto; aspect-ratio:16/9; background:#102d30; border-radius:12px; }
+@media(max-width:800px) { .pr-film { grid-template-columns:1fr; } }
 .field { margin:clamp(38px,7vw,84px) 0 clamp(34px,6vw,72px); padding-top:clamp(22px,3.6vw,40px); border-top:2px solid #628477; }
 .field h2 { font-size:clamp(1.6rem,3.6vw,2.7rem); line-height:1.45; }
 .field .intro { max-width:46em; margin:.55rem 0 1.45rem; line-height:1.85; }
@@ -104,6 +109,7 @@ h1 { margin:.24em 0 .3em; font-size:clamp(2.1rem,4.8vw,3.85rem); letter-spacing:
       <a href="#animals">生きものを選ぶ</a>
       <a href="#shitajiki">下敷きを見る</a>
       <a href="#game">仕分けゲームで遊ぶ</a>
+      <a href="#pr-video">PR動画を見る</a>
       <a href="#nomaike">野間池の漁を知る</a>
     </nav>
   </div>
@@ -151,6 +157,18 @@ h1 { margin:.24em 0 .3em; font-size:clamp(2.1rem,4.8vw,3.85rem); letter-spacing:
     <p>制限時間は60秒。生きものを同じ名前のカゴへドラッグするか、生きものとカゴを順にタップしてね。金のタカエビをピンクのカゴに入れると、大漁モードが始まるよ！</p>
     <a href="https://daigon730.github.io/deep-sea-fish-game/">ゲームを始める</a>
   </div>
+</section>
+<section id="pr-video" class="pr-film" aria-labelledby="pr-video-title">
+  <div>
+    <h2 id="pr-video-title" class="section-title">南さつまの海で、<wbr><span style="white-space:nowrap">会おう。</span></h2>
+    <p>波音あかりが、坊津の双剣石や野間池漁港に揚がるタカエビを紹介する50秒のPR動画です。</p>
+    <a href="media/minamisatsuma/credits.html">動画の出典とクレジット</a>
+  </div>
+  <video controls playsinline preload="none" width="1280" height="720" poster="media/minamisatsuma/akari-poster.webp" aria-labelledby="pr-video-title">
+    <source src="media/minamisatsuma/akari-genki.mp4" type="video/mp4">
+    <track kind="captions" srclang="ja" label="日本語" src="media/minamisatsuma/akari-ja.vtt">
+    <a href="media/minamisatsuma/akari-genki.mp4">PR動画を開く（MP4）</a>
+  </video>
 </section>
 <section id="nomaike" class="field" aria-labelledby="nomaike-title">
   <h2 id="nomaike-title">野間池漁港とタカエビ漁</h2>
