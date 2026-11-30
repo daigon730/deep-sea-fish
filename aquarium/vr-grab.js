@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {beatDuration,blendGripPose} from './grip-motion.js';
+import {beatDuration,blendGripPose,gripCues,shrimpFlickDuration} from './grip-motion.js?v=long-grip1';
 
 // XRInputSource.gamepad identifies the physical controller that performed the squeeze.
 function pulse(source,strength,duration){
@@ -8,7 +8,7 @@ function pulse(source,strength,duration){
     const motor=pad?.hapticActuators?.[0];
     const request=motor?.pulse ? motor.pulse(strength,duration)
       : pad?.vibrationActuator?.playEffect?.('dual-rumble',{
-        duration,weakMagnitude:strength,strongMagnitude:strength*.5
+        duration,weakMagnitude:strength,strongMagnitude:strength
       });
     request?.catch(()=>{}); // Haptics may be disabled or the controller disconnected.
   }catch{}
@@ -59,19 +59,23 @@ export function setupFishGrabbing(xr,rig,fish){
     return touched ?? aimed;
   }
 
+  function kick(hand,duration){
+    pulse(hand.source,1,duration);
+    hand.hold.pulseUntil=hand.hold.elapsed+duration/1000;
+  }
+
   function startBeat(hand,initial){
     const held=hand.hold;
     held.beatAge=0;
     held.initial=initial;
-    held.returnKick=false;
+    held.nextCue=0;
+    held.nextBeat=held.elapsed+beatDuration+.35;
     if(held.f.gripClip && held.f.baseAction){
       held.action=held.f.mix.clipAction(held.f.gripClip);
       held.action.reset().setEffectiveWeight(0).play();
       held.action.paused=true;
     }
-    const duration=initial?95:65;
-    pulse(hand.source,initial?.55:.25,duration);
-    held.pulseUntil=held.elapsed+duration/1000;
+    kick(hand,initial?100:85);
   }
 
   function updateBeat(hand,dt){
@@ -85,15 +89,16 @@ export function setupFishGrabbing(xr,rig,fish){
       return;
     }
     const shrimp=f.id==='takaebi';
-    // The original escape folds at 0.36 s. Start there so the grip pulse coincides with the flick.
-    held.action.time=shrimp?.36+age*1.7:age;
-    const envelope=T.MathUtils.smoothstep(age,0,.05)*(1-T.MathUtils.smoothstep(age,.26,beatDuration));
+    // Each shrimp thrust starts at the authored tail fold and blends back through the unfolded pose.
+    const strokeAge=shrimp?age%shrimpFlickDuration:age;
+    const strokeDuration=shrimp?shrimpFlickDuration:beatDuration;
+    held.action.time=shrimp?.36+strokeAge*1.2:age;
+    const envelope=T.MathUtils.smoothstep(strokeAge,0,.05)*(1-T.MathUtils.smoothstep(strokeAge,strokeDuration-.13,strokeDuration));
     blendGripPose(f,held.action,(held.initial?1:.65)*envelope);
-    // The fish reverse their bend mid-beat. The shrimp makes one thrust and then unfolds.
-    if(!shrimp && !held.returnKick && age>=.19){
-      pulse(hand.source,held.initial?.36:.18,55);
-      held.pulseUntil=held.elapsed+.055;
-      held.returnKick=true;
+    const cues=gripCues[f.id];
+    if(held.nextCue<cues.length && age>=cues[held.nextCue]){
+      kick(hand,shrimp?90:70);
+      held.nextCue++;
     }
   }
 
@@ -107,7 +112,7 @@ export function setupFishGrabbing(xr,rig,fish){
     const position=f.path.position.clone(), rotation=f.path.quaternion.clone();
     hand.hold={f,position,rotation,shown:position.clone(),facing:rotation.clone(),
       relative:hand.grip.getWorldQuaternion(new T.Quaternion()).invert().multiply(rotation),
-      elapsed:0, travel:T.MathUtils.clamp(position.distanceTo(gripPoint)*.12,.08,.55),nextPulse:0};
+      elapsed:0, travel:T.MathUtils.clamp(position.distanceTo(gripPoint)*.12,.08,.55)};
     hand.beam.visible=hand.marker.visible=false;
     if(f.contact)f.contact.shadow.visible=false;
     startBeat(hand,true);
@@ -173,10 +178,7 @@ export function setupFishGrabbing(xr,rig,fish){
       held.facing.copy(held.rotation).slerp(gripRotation,t);
       held.f.path.position.copy(held.shown);
       held.f.path.quaternion.copy(held.facing);
-      if(held.elapsed>=Math.max(held.travel+.7,held.nextPulse)){
-        startBeat(hand,false);
-        held.nextPulse=held.elapsed+1.15;
-      }
+      if(held.elapsed>=held.nextBeat)startBeat(hand,false);
       updateBeat(hand,dt);
     }
     for(const [f,back] of returning){

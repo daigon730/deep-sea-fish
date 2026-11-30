@@ -1,7 +1,9 @@
 import * as T from 'three';
-import {hookedPoses} from './grip-poses.js';
+import {hookedPoses,beatDuration,tailReversals} from './grip-poses.js?v=long-grip1';
 
-export const beatDuration=.4;
+export {beatDuration};
+export const shrimpFlickDuration=beatDuration/2;
+export const gripCues={...tailReversals,takaebi:[shrimpFlickDuration]};
 
 export function makeGripClip(id,animations){
   if(id==='takaebi'){
