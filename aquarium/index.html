@@ -7,7 +7,7 @@
   <link rel="icon" href="data:,">
   <title>南さつまの深海水族館 | 水槽試作</title>
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
-  <link rel="stylesheet" href="./tank.css">
+  <link rel="stylesheet" href="./tank.css?v=loading1">
 </head>
 <body>
 <main id="view">
@@ -27,6 +27,24 @@
     <aside id="info" aria-live="polite" hidden><h2 id="name"></h2><p id="detail"></p><div class="buttons"><button id="follow" hidden>この魚を追う</button><a id="source" aria-label="この生き物の参考資料（別タブで開く）" target="_blank" rel="noopener" hidden>参考資料 ↗</a><button id="close">閉じる</button></div></aside>
   </footer>
 </main>
-<script type="module" src="./tank.js?v=follow1"></script>
-<script>setTimeout(()=>{const s=document.querySelector('#status');if(!s.hidden&&s.textContent==='水槽を準備しています')s.textContent='表示に時間がかかっています。再読み込みを試してください。'},17000)</script>
+<template id="file-help">
+  <p>このHTMLを直接開いたときは、次のリンクから水槽を観察できます。</p>
+  <a href="https://daigon730.github.io/deep-sea-fish/aquarium/">公開水槽を開く</a>
+  <p>Mac内の試作を見るには、試作フォルダの「水槽を開く.command」をダブルクリックしてください。</p>
+</template>
+<script>
+  const loadStatus=document.querySelector('#status');
+  if(location.protocol==='file:'){
+    document.querySelector('.dock').hidden=true;
+    loadStatus.classList.add('file-help');
+    loadStatus.replaceChildren(document.querySelector('#file-help').content.cloneNode(true));
+  }else{
+    import('./tank.js?v=loading1').catch(error=>{
+      console.error(error);
+      if(!loadStatus.dataset.error){
+        loadStatus.textContent='水槽を起動できませんでした。ページを再読み込みしてください。';
+      }
+    });
+  }
+</script>
 </body></html>

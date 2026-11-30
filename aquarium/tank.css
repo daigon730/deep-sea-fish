@@ -18,6 +18,9 @@ button:focus-visible{outline:2px solid #ecd9b1;outline-offset:2px}
 #info h2{margin:0 0 5px;font:500 20px serif}
 #info p{margin:0 0 8px;line-height:1.6;font-size:14px}
 #status{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);background:#10252ef0;border-radius:12px;padding:12px 20px;text-align:center}
+#status.file-help{width:min(92%,26rem);line-height:1.5}
+.file-help p{margin:.5rem 0}
+.file-help a{display:inline-block;padding:.5rem 1rem;color:#b9dfda}
 .inside #glass{inset:0;border:0}
 .inside #akari{visibility:hidden}
 .inside header{top:max(20px,env(safe-area-inset-top))}

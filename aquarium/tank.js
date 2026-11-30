@@ -31,7 +31,7 @@ function explain(id, specimen=null){
   $('#info').hidden=false;
 }
 document.querySelectorAll('[data-fish]').forEach(b=>b.onclick=()=>explain(b.dataset.fish));$('#close').onclick=()=>{$('#info').hidden=true;};
-let renderer;try{renderer=new T.WebGLRenderer({alpha:false,antialias:true,powerPreference:'low-power'});}catch(e){status.textContent='このブラウザでは3Dを表示できません。';throw e}
+let renderer;try{renderer=new T.WebGLRenderer({alpha:false,antialias:true,powerPreference:'low-power'});}catch(e){status.dataset.error='webgl';status.textContent='このブラウザでは3Dを表示できません。';throw e}
 root.prepend(renderer.domElement);renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.xr.enabled=true;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.24;renderer.setClearColor(0x08212e,1);
 const scene=new T.Scene();scene.fog=new T.FogExp2(0x08212e,.053);
 const camera=new T.PerspectiveCamera(52,1,.045,76), rig=new T.Group();rig.add(camera);scene.add(rig);
@@ -69,6 +69,8 @@ function preserveSpecimenColor(template) {
   }
 }
 
+let readySpecies=0;
+const speciesCount=Object.keys(facts).length;
 async function populate(id,size,animation,file=id) {
   const asset=await loader.loadAsync('./assets/'+file+'.glb');
   const template=asset.scene;
@@ -94,7 +96,12 @@ async function populate(id,size,animation,file=id) {
     fish.push({id,path,mix,anchor,length,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
   }
   if(selectedId===id && !selectedFish && !$('#info').hidden)explain(id);
+  readySpecies++;
+  status.textContent=readySpecies===speciesCount
+    ? '展示の背景を準備しています'
+    : '生き物を準備しています（'+readySpecies+'／'+speciesCount+'種）';
 }
+status.textContent='生き物を準備しています（0／'+speciesCount+'種）';
 Promise.allSettled([populate('takaebi',.81,'hover'),populate('akakasago',.69,'swim'),
   populate('sumikuiuo',.85,'swim','sumikuiuo-tank'),populate('kihoubou',.76,'walk','kihoubou-tank'),addReef(scene).then(mesh=>{photoReef=mesh;updateGallery()})]).then(results=>{
   const failed=results.filter(r=>r.status==='rejected');
