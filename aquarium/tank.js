@@ -16,7 +16,20 @@ const sources={
   akakasago:'https://www.jstage.jst.go.jp/article/ajscs/35/0/35_103/_article/-char/en',
   sumikuiuo:'https://www.sciencedirect.com/science/article/pii/S2352485525007340'
 };
-const explain=id=>{const f=facts[id];$('#name').textContent=f[0];$('#detail').textContent=f[1];$('#source').href=sources[id];$('#source').hidden=false;$('#info').hidden=false;};
+let selectedId=null, selectedFish=null, followed=null;
+const followButton=$('#follow'), stopButton=$('#stop-follow'), hint=$('#hint');
+const normalHint=hint.textContent;
+function explain(id, specimen=null){
+  selectedId=id;
+  selectedFish=specimen ?? (followed?.id===id ? followed : fish.find(f=>f.id===id));
+  const [name,detail]=facts[id];
+  $('#name').textContent=name;
+  $('#detail').textContent=detail;
+  $('#source').href=sources[id];
+  $('#source').hidden=false;
+  followButton.hidden=!selectedFish || selectedFish===followed;
+  $('#info').hidden=false;
+}
 document.querySelectorAll('[data-fish]').forEach(b=>b.onclick=()=>explain(b.dataset.fish));$('#close').onclick=()=>{$('#info').hidden=true;};
 let renderer;try{renderer=new T.WebGLRenderer({alpha:false,antialias:true,powerPreference:'low-power'});}catch(e){status.textContent='このブラウザでは3Dを表示できません。';throw e}
 root.prepend(renderer.domElement);renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.xr.enabled=true;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.24;renderer.setClearColor(0x08212e,1);
@@ -77,8 +90,10 @@ async function populate(id,size,animation,file=id) {
     anchor.x+=(Math.random()-.5)*(pointed?.06:.23);
 
     const direction=Math.random()<.5?-1:1;
-    fish.push({id,path,mix,anchor,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
+    const length=Math.max(dim.x,dim.y,dim.z)*scaled.scale.x;
+    fish.push({id,path,mix,anchor,length,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
   }
+  if(selectedId===id && !selectedFish && !$('#info').hidden)explain(id);
 }
 Promise.allSettled([populate('takaebi',.81,'hover'),populate('akakasago',.69,'swim'),
   populate('sumikuiuo',.85,'swim','sumikuiuo-tank'),populate('kihoubou',.76,'walk','kihoubou-tank'),addReef(scene).then(mesh=>{photoReef=mesh;updateGallery()})]).then(results=>{
@@ -88,11 +103,12 @@ Promise.allSettled([populate('takaebi',.81,'hover'),populate('akakasago',.69,'sw
   status.textContent='一部の水槽データを読み込めませんでした。再読み込みを試してください。';
   for(const result of failed)console.error(result.reason);
 });
-let yaw=0,pitch=0,inside=false,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,drag=null,time=0,prev;
+let yaw=0,pitch=0,inside=false,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,time=0,prev;
+let followYaw=0, followPitch=.32;
 // The frontal exhibit contracts horizontally on small screens. The free view
 // and immersive session always use the full-size habitat.
 function updateGallery(){
-  const front=!inside && !renderer.xr.isPresenting;
+  const front=!inside && !followed && !renderer.xr.isPresenting;
   const turn=front?Math.max(Math.abs(Math.sin(yaw/2))*2,Math.abs(pitch)*2):1;
   const blend=1-T.MathUtils.smoothstep(turn,.04,.32);
   frontBlend=blend;
@@ -115,7 +131,18 @@ function updateGallery(){
   $('#akari').style.opacity=String(blend);
   positionFish(time);
 }
-function pose(){updateGallery();if(renderer.xr.isPresenting)return;const aspect=camera.aspect;
+function aimAtFish(){
+  const target=followed.path.position;
+  const frameHeight=2*Math.tan(T.MathUtils.degToRad(camera.fov/2));
+  const distance=followed.length*followed.path.scale.x/(.46*frameHeight*Math.min(1,camera.aspect));
+  const horizontal=distance*Math.cos(followPitch);
+  camera.position.set(target.x+horizontal*Math.sin(followYaw),
+    target.y+distance*Math.sin(followPitch),target.z+horizontal*Math.cos(followYaw));
+  camera.lookAt(target);
+}
+function pose(){updateGallery();if(renderer.xr.isPresenting)return;
+if(followed){camera.fov=48;camera.updateProjectionMatrix();aimAtFish();return;}
+const aspect=camera.aspect;
 const fov=inside?Math.max(52,T.MathUtils.radToDeg(2*Math.atan(.78/aspect))):52;
 if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
 rig.position.set(0,0,0);camera.rotation.set(0,0,0);if(inside){camera.position.set(0,.2,0);camera.lookAt(Math.sin(yaw)*Math.cos(pitch)*6,.2+Math.sin(pitch)*6,-Math.cos(yaw)*Math.cos(pitch)*6)}else{aimOutside(camera,yaw,pitch);}}
@@ -130,10 +157,87 @@ if(inside){
   }
 }central.setAttribute('aria-pressed',inside);central.textContent=inside?'水槽の外へ':'水槽の中央へ';pose();};
 const pb=$('#pause');function pauseUI(){pb.setAttribute('aria-pressed',paused);pb.textContent=paused?'再開':'一時停止';pb.setAttribute('aria-label',paused?'魚の動きを再開':'魚の動きを止める');};pauseUI();pb.onclick=()=>{paused=!paused;pauseUI();};
-let ray=new T.Raycaster();const cv3=renderer.domElement;
-cv3.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,yaw,pitch,moved:false};cv3.setPointerCapture(e.pointerId)};
-cv3.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>7)drag.moved=true;if(!drag.moved)return;yaw=drag.yaw-dx*.008;pitch=T.MathUtils.clamp(drag.pitch+dy*.006,inside?-1.2:-.12,inside?1.2:.49);pose();};
-cv3.onpointerup=e=>{if(drag&&!drag.moved){const r=cv3.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);for(const hit of ray.intersectObjects(fish.map(x=>x.path),true)){let a=hit.object;while(a&&!a.userData.id)a=a.parent;if(a?.userData.id){explain(a.userData.id);break}}}drag=null;};cv3.onpointercancel=()=>{drag=null;};
+const ray=new T.Raycaster(), canvas=renderer.domElement;
+const pointers=new Map();
+let drag=null, pinch=null;
+function setZoom(value){
+  camera.zoom=T.MathUtils.clamp(value,.7,2.6);
+  camera.updateProjectionMatrix();
+}
+function setFollow(specimen){
+  followed=specimen;
+  drag=null;pinch=null;pointers.clear();
+  followYaw=0;followPitch=.32;setZoom(1);
+  central.hidden=!!specimen;
+  stopButton.hidden=!specimen;
+  $('#info').hidden=true;
+  $('#view').classList.toggle('inside',inside || !!specimen);
+  hint.textContent=specimen
+    ? facts[specimen.id][0]+'を追従中　·　'+(touchDisplay.matches?'2本指で拡大・縮小':'ホイールで拡大・縮小')
+    : normalHint;
+  resize();
+}
+followButton.onclick=()=>{if(selectedFish){setFollow(selectedFish);stopButton.focus({preventScroll:true});}};
+stopButton.onclick=()=>{
+  const id=followed.id;
+  setFollow(null);
+  $('[data-fish="'+id+'"]').focus({preventScroll:true});
+};
+function pickFish(x,y){
+  const rect=canvas.getBoundingClientRect();
+  ray.setFromCamera(new T.Vector2((x-rect.left)/rect.width*2-1,1-(y-rect.top)/rect.height*2),camera);
+  const [hit]=ray.intersectObjects(fish.map(f=>f.path),true);
+  if(!hit)return;
+  let path=hit.object;
+  while(path && !path.userData.id)path=path.parent;
+  const specimen=fish.find(f=>f.path===path);
+  if(specimen)explain(specimen.id,specimen);
+}
+function fingerGap(){
+  const [a,b]=pointers.values();
+  return Math.hypot(a.x-b.x,a.y-b.y);
+}
+canvas.onpointerdown=e=>{
+  if(e.button!==0)return;
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===1){
+    drag={x:e.clientX,y:e.clientY,yaw:followed?followYaw:yaw,pitch:followed?followPitch:pitch,moved:false};
+  }else{
+    drag=null;
+    pinch=followed && pointers.size===2 ? {gap:Math.max(1,fingerGap()),zoom:camera.zoom} : null;
+  }
+};
+canvas.onpointermove=e=>{
+  if(!pointers.has(e.pointerId))return;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch){setZoom(pinch.zoom*fingerGap()/pinch.gap);return;}
+  if(!drag)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(Math.hypot(dx,dy)>7)drag.moved=true;
+  if(!drag.moved)return;
+  if(followed){
+    followYaw=drag.yaw-dx*.008;
+    followPitch=T.MathUtils.clamp(drag.pitch+dy*.006,.14,1.25);
+    aimAtFish();
+  }else{
+    yaw=drag.yaw-dx*.008;
+    pitch=T.MathUtils.clamp(drag.pitch+dy*.006,inside?-1.2:-.12,inside?1.2:.49);
+    pose();
+  }
+};
+function releasePointer(e){
+  if(!pointers.delete(e.pointerId))return;
+  if(e.type==='pointerup' && drag && !drag.moved)pickFish(e.clientX,e.clientY);
+  drag=null;pinch=null;
+}
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=releasePointer;
+canvas.addEventListener('wheel',e=>{
+  if(!followed)return;
+  e.preventDefault();
+  const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
+  setZoom(camera.zoom*Math.exp(-e.deltaY*unit*.0015));
+},{passive:false});
 const up=new T.Vector3(0,1,0), normal=new T.Vector3(), tilt=new T.Quaternion();
 function positionFish(t){
   const scale=specimenScale;
@@ -159,8 +263,8 @@ renderer.xr.addEventListener('sessionstart',updateGallery);
 renderer.xr.addEventListener('sessionend',pose);
 connectVR({
   button:$('#xr'),renderer,
-  enter(){rig.position.set(0,.16,0);camera.position.set(0,0,0);camera.quaternion.identity();},
+  enter(){if(followed)setFollow(null);rig.position.set(0,.16,0);camera.position.set(0,0,0);camera.quaternion.identity();},
   leave:pose,
-  notice(message){$('#source').hidden=true;$('#name').textContent='VRで見る';$('#detail').textContent=message;$('#info').hidden=false;}
+  notice(message){selectedId=null;selectedFish=null;followButton.hidden=true;$('#source').hidden=true;$('#name').textContent='VRで見る';$('#detail').textContent=message;$('#info').hidden=false;}
 });
-renderer.setAnimationLoop(ms=>{const dt=prev===undefined?0:Math.min((ms-prev)*.001,.05);prev=ms;if(!paused){time+=dt;for(const f of fish)f.mix?.update(dt);positionFish(time);dust.rotation.y=time*.005;dust.position.y=Math.sin(time*.08)*.14;}renderer.render(scene,camera);});
+renderer.setAnimationLoop(ms=>{const dt=prev===undefined?0:Math.min((ms-prev)*.001,.05);prev=ms;if(!paused){time+=dt;for(const f of fish)f.mix?.update(dt);positionFish(time);dust.rotation.y=time*.005;dust.position.y=Math.sin(time*.08)*.14;}if(followed)aimAtFish();renderer.render(scene,camera);});
