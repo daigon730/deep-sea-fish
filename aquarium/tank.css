@@ -1,0 +1,44 @@
+*{box-sizing:border-box}
+body{margin:0;background:#090d13;color:#f4efe5;font-family:system-ui,sans-serif}
+#view{height:100dvh;position:relative;overflow:hidden;background:#101217 url('./assets/gallery.webp') center/100% 100% no-repeat}
+#glass{position:absolute;inset:13.9% 2.15% 28.05%;overflow:hidden;background:#071a25}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#akari{position:absolute;right:6.5%;bottom:5.7%;height:51.5%;width:auto;pointer-events:none;filter:drop-shadow(4px 5px 3px #07090d80)}
+header{position:absolute;top:4%;left:max(4.8%,env(safe-area-inset-left));pointer-events:none}
+h1{margin:0;font:500 clamp(17px,1.85vw,30px)/1.3 'Hiragino Mincho ProN','Yu Mincho',serif;letter-spacing:.12em;color:#f3e9d8;text-shadow:0 2px 8px #000}
+.dock{position:absolute;left:max(4.8%,env(safe-area-inset-left));right:19%;top:74.5%}
+.dock>p{margin:0 0 7px;font-size:clamp(10px,1vw,13px);letter-spacing:.05em;color:#c6c3bd}
+.controls,.buttons{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.controls{gap:8px 18px}
+button{cursor:pointer;color:#e7e6df;background:#17191dd9;border:1px solid #817b705e;border-radius:7px;padding:7px 12px;min-height:38px;font:inherit;font-size:clamp(12px,1vw,14px)}
+button:hover,button:focus-visible{background:#303234;border-color:#d0bf9c}
+button:focus-visible{outline:2px solid #ecd9b1;outline-offset:2px}
+#info{position:absolute;bottom:calc(100% + 12px);left:0;width:min(320px,100%);max-height:46dvh;overflow:auto;padding:15px 18px;background:#0b1d25f2;border:1px solid #798e8e;border-radius:10px;box-shadow:0 7px 28px #0006}
+#info h2{margin:0 0 5px;font:500 20px serif}
+#info p{margin:0 0 8px;line-height:1.6;font-size:14px}
+#status{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);background:#10252ef0;border-radius:12px;padding:12px 20px;text-align:center}
+.inside #glass{inset:0;border:0}
+.inside #akari{visibility:hidden}
+.inside header{top:max(20px,env(safe-area-inset-top))}
+.inside .dock{top:auto;bottom:max(18px,env(safe-area-inset-bottom));right:4.8%}
+@media (max-aspect-ratio:1/1){
+  #view{background-size:auto 100%}
+  #glass{inset:14% 2.5% 30%;border:3px ridge #39393a}
+  #akari{height:min(29dvh,67vw);right:3%;bottom:25%}
+  .dock{left:max(4%,env(safe-area-inset-left));right:max(4%,env(safe-area-inset-right));top:74%}
+  .buttons{gap:4px}.controls{gap:7px}button{padding:5px 9px;min-height:42px}
+}
+@media (max-height:500px) and (orientation:landscape){
+  .dock{top:74%;right:16%}.dock>p{margin-bottom:3px}button{padding:3px 8px;min-height:32px}
+  .controls{gap:4px 8px}header{top:2%}
+}
+@media (max-width:350px) and (orientation:portrait){
+  .dock{top:75%}.species button{padding:4px 6px;font-size:12px}
+}
+@media (max-width:350px) and (orientation:portrait){
+  .buttons.species{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .species button{padding-inline:0;letter-spacing:-.03em;font-size:11px}
+}
+
+#source{margin-right:18px;color:#b9dfda;font-size:13px}

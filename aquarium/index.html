@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0e1016">
+  <link rel="icon" href="data:,">
+  <title>南さつまの深海水族館 | 水槽試作</title>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+  <link rel="stylesheet" href="./tank.css">
+</head>
+<body>
+<main id="view">
+  <div id="glass" aria-label="深海の水槽"></div>
+  <img id="akari" src="./assets/akari.webp" alt="水槽の前でタカエビを指さす波音あかり">
+  <header><h1>南さつまの深海水族館</h1></header>
+  <div id="status" role="status">水槽を準備しています</div>
+  <footer class="dock">
+    <p>ドラッグで見回す<span aria-hidden="true">　·　</span>生き物をタップして観察</p>
+    <div class="controls">
+      <div class="buttons species" aria-label="生き物の解説">
+        <button data-fish="takaebi">タカエビ</button><button data-fish="akakasago">アカカサゴ</button>
+        <button data-fish="sumikuiuo">スミクイウオ</button><button data-fish="kihoubou">キホウボウ</button>
+      </div>
+      <div class="buttons"><button id="camera" aria-pressed="false">水槽の中央へ</button><button id="xr" hidden>VRで見る</button><button id="pause" aria-pressed="false">一時停止</button></div>
+    </div>
+    <aside id="info" aria-live="polite" hidden><h2 id="name"></h2><p id="detail"></p><a id="source" aria-label="この生き物の参考資料（別タブで開く）" target="_blank" rel="noopener" hidden>参考資料 ↗</a><button id="close">閉じる</button></aside>
+  </footer>
+</main>
+<script type="module" src="./tank.js"></script>
+<script>setTimeout(()=>{const s=document.querySelector('#status');if(!s.hidden&&s.textContent==='水槽を準備しています')s.textContent='表示に時間がかかっています。再読み込みを試してください。'},17000)</script>
+</body></html>
