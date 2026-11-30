@@ -38,7 +38,7 @@ export class FeedingObservation {
     scene.add(this.grains,this.shadows);
   }
 
-  start(fish,followed,time){
+  start(fish,followed,time,width=1,scale=1){
     if(this.phase!=='idle')return false;
     const candidates=id=>fish.filter(f=>f.id===id && (followed?.id!==id || f===followed));
     let distance=Infinity;
@@ -51,9 +51,16 @@ export class FeedingObservation {
         if(separation>=distance)continue;
         distance=separation;
         this.walker=walker;this.swimmer=swimmer;
-        const angle=Math.atan2(dz,dx);
-        this.x=bottom.x+.95*Math.cos(angle);
-        this.z=bottom.z+.95*Math.sin(angle);
+        this.waterStart=water;this.bottomStart=bottom;
+        const angle=Math.atan2(dz,dx)+.42;
+        const side=Math.cos(angle),depth=Math.sin(angle);
+        // Keep room for walking even when portrait framing compresses the sand in X.
+        const forward=Math.sign(depth || 1)*Math.max(Math.abs(depth),.50);
+        const extent=Math.hypot(side,forward);
+        const screenStride=Math.hypot(side*width,forward)/extent;
+        const span=Math.max(.95,(walker.length*.39+.50)*scale/screenStride);
+        this.x=bottom.x+span*side/extent;
+        this.z=bottom.z+span*forward/extent;
       }
     }
     if(!Number.isFinite(distance))return false;
@@ -111,14 +118,15 @@ export class FeedingObservation {
     const leave=swimming?smoothstep(age,landing,landing+5):smoothstep(age,searchEnd,end);
     const interest=approach*(1-leave);
     if(interest<=0)return;
-    const baseX=f.anchor.x+step.dx,baseZ=f.anchor.z+step.dz;
-    const direction=Math.atan2(this.z-baseZ,(this.x-baseX)*width);
+    const origin=swimming?this.waterStart:this.bottomStart;
+    const dx=(this.x-origin.x)*width,dz=this.z-origin.z;
+    const direction=Math.atan2(dz,dx);
     // Stop with the snout over the food. Keep the walker's clearance and terrain tilt.
-    const reach=f.length*.39*scale;
+    const reach=Math.min(f.length*.39*scale,.5*Math.hypot(dx,dz));
     const targetX=this.x-Math.cos(direction)*reach/width;
     const targetZ=this.z-Math.sin(direction)*reach;
-    step.dx=lerp(step.dx,targetX-f.anchor.x,interest);
-    step.dz=lerp(step.dz,targetZ-f.anchor.z,interest);
+    step.dx=lerp(lerp(origin.x,targetX,approach)-f.anchor.x,step.dx,leave);
+    step.dz=lerp(lerp(origin.z,targetZ,approach)-f.anchor.z,step.dz,leave);
     let heading=Math.PI-direction;
     if(swimming){
       const foodHeight=1.8*Math.max(0,1-age/landing);

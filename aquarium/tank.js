@@ -2,7 +2,7 @@ import * as T from 'three';
 import {addReef, addRockyHabitat, aimOutside, fromWindow} from './gallery.js';
 import {habitats, motion, sandHeight, sandVertex} from './ecology.js';
 import {connectVR} from './vr.js';
-import {FeedingObservation} from './feeding.js';
+import {FeedingObservation} from './feeding.js?v=2';
 import {walkingContact,alignWalkingContact,addWalkingSand} from './sand-contact.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const $=s=>document.querySelector(s), root=$('#glass'), status=$('#status'), tau=Math.PI*2;
@@ -209,7 +209,7 @@ function refreshObservationUI(){
   }
 }
 feedButton.onclick=()=>{
-  if(paused || !feeding.start(fish,followed,time))return;
+  if(paused || !feeding.start(fish,followed,time,displayWidth,specimenScale))return;
   $('#info').hidden=true;
   if(followed && followed!==feeding.walker && followed!==feeding.swimmer)setFollow(null);
   if(!followed){

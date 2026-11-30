@@ -39,7 +39,7 @@
     loadStatus.classList.add('file-help');
     loadStatus.replaceChildren(document.querySelector('#file-help').content.cloneNode(true));
   }else{
-    import('./tank.js?v=feeding1').catch(error=>{
+    import('./tank.js?v=feeding2').catch(error=>{
       console.error(error);
       if(!loadStatus.dataset.error){
         loadStatus.textContent='水槽を起動できませんでした。ページを再読み込みしてください。';
