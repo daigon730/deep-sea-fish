@@ -28,7 +28,7 @@ const routes={
   akakasago:{width:.11,depth:.055,rate:.09},
   sumikuiuo:{width:.90,depth:.32,rate:.22}
 };
-export function motion(f,t) {
+export function motion(f,t,width=1) {
   const {id,phase,direction}=f, route=routes[id];
   const cycle=t*route.rate+phase;
   // A smooth move-and-rest cycle with zero speed during the second half.
@@ -39,7 +39,7 @@ export function motion(f,t) {
   const dx=route.width*Math.sin(a), dz=route.depth*Math.cos(a)*direction;
   const vx=route.width*Math.cos(a), vz=-route.depth*Math.sin(a)*direction;
   // All but the scorpionfish face -X in the source mesh.
-  const yaw=Math.atan2(vz,-vx)+(id==='akakasago'?Math.PI:0);
+  const yaw=Math.atan2(vz,-vx*width)+(id==='akakasago'?Math.PI:0);
   let clearance=.006,clipRate=.08+.24*effort;
   if(id==='takaebi'){clearance=.038+.12*effort;clipRate=.44+.30*effort;}
   if(id==='sumikuiuo'){clearance=.58+.21*Math.sin(phase)+.13*Math.sin(.73*a);clipRate=.77;}

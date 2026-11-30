@@ -1,8 +1,8 @@
 import * as T from 'three';
 import {addReef, addRockyHabitat, aimOutside, fromWindow} from './gallery.js';
-import {habitats, motion, sandHeight, sandVertex} from './ecology.js';
+import {habitats, motion, sandHeight, sandVertex} from './ecology.js?v=return1';
 import {connectVR} from './vr.js';
-import {FeedingObservation} from './feeding.js?v=2';
+import {FeedingObservation} from './feeding.js?v=return1';
 import {walkingContact,alignWalkingContact,addWalkingSand} from './sand-contact.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const $=s=>document.querySelector(s), root=$('#glass'), status=$('#status'), tau=Math.PI*2;
@@ -201,7 +201,8 @@ function refreshObservationUI(){
   feedButton.disabled=active || paused || !fish.some(f=>f.id==='kihoubou') || !fish.some(f=>f.id==='sumikuiuo');
   feedButton.textContent=active?'給餌中':'餌をまく';
   if(active){
-    hint.textContent=feeding.phase==='sinking'?'沈む餌にスミクイウオが近づきます':'キホウボウが砂底の餌を探ります';
+    hint.textContent={sinking:'沈む餌にスミクイウオが近づきます',bottom:'キホウボウが砂底の餌を探ります',
+      returning:'餌を探し終えたキホウボウが歩き出します'}[feeding.phase];
   }else{
     hint.textContent=followed
       ? facts[followed.id][0]+'を追従中　·　'+(touchDisplay.matches?'2本指で拡大・縮小':'ホイールで拡大・縮小')
@@ -290,8 +291,8 @@ function positionFish(t){
   feeding.update(t,displayWidth,scale,groundAt);
   if(feeding.phase!==oldPhase)refreshObservationUI();
   for(const f of fish){
-    const step=motion(f,t);
-    if(feeding.phase!=='idle')feeding.steer(f,step,t,displayWidth,scale);
+    const step=motion(f,t,displayWidth);
+    if(feeding.phase!=='idle')feeding.steer(f,step,t,displayWidth);
     const x=(f.anchor.x+step.dx)*displayWidth,z=f.anchor.z+step.dz;
     // The frontal photograph projects its sand onto y=-1. Inside, sample the actual triangles.
     const ground=groundAt(x,z);
@@ -304,6 +305,7 @@ function positionFish(t){
         (sandHeight(x,z-.04)-sandHeight(x,z+.04))*slope/.08).normalize();
       f.path.quaternion.setFromAxisAngle(up,f.axis+step.yaw);
       f.path.quaternion.premultiply(tilt.setFromUnitVectors(up,normal));
+      if(step.noseDip)f.path.rotateZ(step.noseDip);
     }
     if(f.contact)alignWalkingContact(f,groundAt);
     if(f.mix)f.mix.timeScale=step.clipRate;

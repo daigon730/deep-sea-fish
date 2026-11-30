@@ -1,14 +1,36 @@
 import * as T from 'three';
-import {motion} from './ecology.js';
+import {motion} from './ecology.js?v=return1';
 
-const landing=6, searchEnd=13, end=18;
+const landing=6, searchEnd=13, returnDuration=8, end=searchEnd+returnDuration;
 const {lerp,smoothstep}=T.MathUtils;
-function routePoint(f,time){
-  const step=motion(f,time);
-  return {x:f.anchor.x+step.dx,z:f.anchor.z+step.dz};
+function routePoint(f,time,width){
+  const step=motion(f,time,width);
+  return {x:f.anchor.x+step.dx,z:f.anchor.z+step.dz,yaw:step.yaw};
 }
-function turn(from,to,amount){
-  return from+amount*Math.atan2(Math.sin(to-from),Math.cos(to-from));
+function turnAngle(from,to){
+  return Math.atan2(Math.sin(to-from),Math.cos(to-from));
+}
+function feedingRoute(f,startTime,atFood,depart,foodX,foodZ,width,scale){
+  const from=routePoint(f,startTime,width);
+  const rejoin=routePoint(f,startTime+depart+returnDuration,width);
+  const dx=(foodX-from.x)*width,dz=foodZ-from.z;
+  const distance=Math.hypot(dx,dz);
+  const reach=Math.min(f.length*.39*scale,.5*distance);
+  const fraction=distance>0?1-reach/distance:0;
+  const at={x:lerp(from.x,foodX,fraction),z:lerp(from.z,foodZ,fraction)};
+  const facing=distance>.0001?Math.atan2(dz,-dx):from.yaw;
+  const homeX=(rejoin.x-at.x)*width,homeZ=rejoin.z-at.z;
+  const homeDistance=Math.hypot(homeX,homeZ);
+  const homeYaw=homeDistance>.0001?Math.atan2(homeZ,-homeX):facing;
+  // Decide each signed turn once. A shortest turn against a moving heading
+  // can otherwise switch sides at 180 degrees in the middle of a step.
+  const approachTurn=turnAngle(from.yaw,facing);
+  const departTurn=turnAngle(facing,homeYaw),joinTurn=turnAngle(homeYaw,rejoin.yaw);
+  return {from,at,rejoin,facing,homeDistance,approachTurn,departTurn,joinTurn,
+    width,atFood,depart,departureTime:.80*Math.abs(departTurn),joinTime:.80*Math.abs(joinTurn)};
+}
+function progress(t,duration){
+  return duration>0?T.MathUtils.clamp(t/duration,0,1):1;
 }
 
 export class FeedingObservation {
@@ -51,7 +73,6 @@ export class FeedingObservation {
         if(separation>=distance)continue;
         distance=separation;
         this.walker=walker;this.swimmer=swimmer;
-        this.waterStart=water;this.bottomStart=bottom;
         const angle=Math.atan2(dz,dx)+.42;
         const side=Math.cos(angle),depth=Math.sin(angle);
         // Keep room for walking even when portrait framing compresses the sand in X.
@@ -64,6 +85,8 @@ export class FeedingObservation {
       }
     }
     if(!Number.isFinite(distance))return false;
+    this.swimRoute=feedingRoute(this.swimmer,time,4.1,landing,this.x,this.z,width,scale);
+    this.walkRoute=feedingRoute(this.walker,time+landing,4.4,searchEnd-landing,this.x,this.z,width,scale);
     this.started=time;
     this.phase='sinking';
     this.grains.visible=true;
@@ -80,9 +103,9 @@ export class FeedingObservation {
       this.swimmer=this.walker=null;
       return;
     }
-    this.phase=age<landing?'sinking':'bottom';
+    this.phase=age<landing?'sinking':age<searchEnd?'bottom':'returning';
     const water=Math.max(0,1-age/landing);
-    const remaining=1-smoothstep(age,searchEnd,end-1);
+    const remaining=1-smoothstep(age,landing+4.6,searchEnd);
     this.grains.visible=remaining>0;
     this.shadows.visible=remaining>0 && water<.17;
     this.shadows.material.uniforms.opacity.value=.62*(1-smoothstep(water,0,.17));
@@ -111,35 +134,48 @@ export class FeedingObservation {
     if(this.shadows.visible)this.shadows.instanceMatrix.needsUpdate=true;
   }
 
-  steer(f,step,time,width,scale){
+  steer(f,step,time,width){
     const swimming=f===this.swimmer,age=time-this.started;
     if(!swimming && (f!==this.walker || age<=landing))return;
-    const approach=swimming?smoothstep(age,0,3.8):smoothstep(age,landing,landing+4.4);
-    const leave=swimming?smoothstep(age,landing,landing+5):smoothstep(age,searchEnd,end);
-    const interest=approach*(1-leave);
-    if(interest<=0)return;
-    const origin=swimming?this.waterStart:this.bottomStart;
-    const dx=(this.x-origin.x)*width,dz=this.z-origin.z;
-    const direction=Math.atan2(dz,dx);
-    // Stop with the snout over the food. Keep the walker's clearance and terrain tilt.
-    const reach=Math.min(f.length*.39*scale,.5*Math.hypot(dx,dz));
-    const targetX=this.x-Math.cos(direction)*reach/width;
-    const targetZ=this.z-Math.sin(direction)*reach;
-    step.dx=lerp(lerp(origin.x,targetX,approach)-f.anchor.x,step.dx,leave);
-    step.dz=lerp(lerp(origin.z,targetZ,approach)-f.anchor.z,step.dz,leave);
-    let heading=Math.PI-direction;
-    if(swimming){
-      const foodHeight=1.8*Math.max(0,1-age/landing);
-      step.clearance=lerp(step.clearance,Math.max(.38,foodHeight-f.halfHeight),interest);
-      step.clipRate=lerp(step.clipRate,1.05,interest);
+    const route=swimming?this.swimRoute:this.walkRoute;
+    const elapsed=swimming?age:age-landing;
+    const sinceMeal=elapsed-route.depart;
+    if(sinceMeal>=returnDuration)return;
+    let heading;
+    if(sinceMeal<0){
+      const pivotTime=.72*Math.abs(route.approachTurn);
+      const pivot=progress(elapsed,pivotTime);
+      const stride=progress(elapsed-pivotTime*.75,route.atFood-pivotTime*.75);
+      const blend=smoothstep(stride,0,1);
+      step.dx=lerp(route.from.x,route.at.x,blend)-f.anchor.x;
+      step.dz=lerp(route.from.z,route.at.z,blend)-f.anchor.z;
+      heading=route.from.yaw+route.approachTurn*smoothstep(pivot,0,1);
+      if(swimming){
+        const foodHeight=1.8*Math.max(0,1-age/landing);
+        step.clearance=lerp(step.clearance,Math.max(.38,foodHeight-f.halfHeight),blend);
+        step.clipRate=lerp(step.clipRate,1.05,blend);
+      }else{
+        step.clipRate=.24+.62*Math.sin(Math.PI*pivot)+Math.sin(Math.PI*stride);
+        const search=progress(elapsed-route.atFood,route.depart-route.atFood);
+        step.noseDip=.05*Math.sin(2*Math.PI*search)**2;
+      }
     }else{
-      const probing=smoothstep(age,landing+3,landing+4.6);
-      heading+=.33*Math.sin(2.7*age)*probing;
-      step.clipRate=lerp(step.clipRate,lerp(1.15,.33,probing),approach*(1-leave));
-      // Start stepping as soon as the fish leaves its resting position.
-      step.clipRate=Math.max(step.clipRate,(1-leave)*Math.sin(Math.PI*approach));
+      const walkTime=returnDuration-route.departureTime-route.joinTime;
+      const pivot=progress(sinceMeal,route.departureTime);
+      const stride=progress(sinceMeal-route.departureTime,walkTime);
+      const align=progress(sinceMeal-(returnDuration-route.joinTime),route.joinTime);
+      const blend=smoothstep(stride,0,1);
+      step.dx=lerp(route.at.x,route.rejoin.x,blend)-f.anchor.x;
+      step.dz=lerp(route.at.z,route.rejoin.z,blend)-f.anchor.z;
+      heading=route.facing+route.departTurn*smoothstep(pivot,0,1)+route.joinTurn*smoothstep(align,0,1);
+      if(swimming){
+        step.clearance=lerp(.38,step.clearance,smoothstep(sinceMeal,0,returnDuration));
+      }else{
+        const speed=route.homeDistance*6*stride*(1-stride)/walkTime;
+        const stepping=Math.min(1.5,4*speed)+.65*(Math.sin(Math.PI*pivot)+Math.sin(Math.PI*align));
+        step.clipRate=lerp(stepping,step.clipRate,smoothstep(sinceMeal,returnDuration-.4,returnDuration));
+      }
     }
-    const returning=turn(heading,heading+Math.PI,smoothstep(leave,0,.45));
-    step.yaw=turn(step.yaw,returning,interest);
+    step.yaw=Math.atan2(Math.sin(heading),Math.cos(heading)*width/route.width);
   }
 }
