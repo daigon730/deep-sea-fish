@@ -25,6 +25,7 @@ button:focus-visible{outline:2px solid #ecd9b1;outline-offset:2px}
 .inside #akari{visibility:hidden}
 .inside header{top:max(20px,env(safe-area-inset-top))}
 .inside .dock{top:auto;bottom:max(18px,env(safe-area-inset-bottom));right:4.8%}
+.inside .dock>p{display:table;padding:3px 8px;border-radius:4px;color:#eeeae2;background:#081a24ce}
 @media (max-aspect-ratio:1/1){
   #view{background-size:auto 100%}
   #glass{inset:14% 2.5% 30%;border:3px ridge #39393a}
@@ -42,6 +43,9 @@ button:focus-visible{outline:2px solid #ecd9b1;outline-offset:2px}
 @media (max-width:350px) and (orientation:portrait){
   .buttons.species{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr))}
   .species button{padding-inline:0;letter-spacing:-.03em;font-size:11px}
+}
+@media (max-width:420px) and (orientation:portrait){
+  #view:not(.inside) .dock{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}
 }
 
 #source{margin-right:18px;color:#b9dfda;font-size:13px}

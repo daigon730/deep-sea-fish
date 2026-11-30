@@ -2,6 +2,8 @@ import * as T from 'three';
 import {addReef, addRockyHabitat, aimOutside, fromWindow} from './gallery.js';
 import {habitats, motion, sandHeight, sandVertex} from './ecology.js';
 import {connectVR} from './vr.js';
+import {FeedingObservation} from './feeding.js';
+import {walkingContact,alignWalkingContact,addWalkingSand} from './sand-contact.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const $=s=>document.querySelector(s), root=$('#glass'), status=$('#status'), tau=Math.PI*2;
 const facts={
@@ -18,10 +20,12 @@ const sources={
 };
 let selectedId=null, selectedFish=null, followed=null;
 const followButton=$('#follow'), stopButton=$('#stop-follow'), hint=$('#hint');
+const feedButton=$('#feed');
 const normalHint=hint.textContent;
 function explain(id, specimen=null){
   selectedId=id;
-  selectedFish=specimen ?? (followed?.id===id ? followed : fish.find(f=>f.id===id));
+  const responder=[feeding.swimmer,feeding.walker].find(f=>f?.id===id);
+  selectedFish=specimen ?? (followed?.id===id ? followed : responder) ?? fish.find(f=>f.id===id);
   const [name,detail]=facts[id];
   $('#name').textContent=name;
   $('#detail').textContent=detail;
@@ -34,6 +38,7 @@ document.querySelectorAll('[data-fish]').forEach(b=>b.onclick=()=>explain(b.data
 let renderer;try{renderer=new T.WebGLRenderer({alpha:false,antialias:true,powerPreference:'low-power'});}catch(e){status.dataset.error='webgl';status.textContent='このブラウザでは3Dを表示できません。';throw e}
 root.prepend(renderer.domElement);renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.xr.enabled=true;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.24;renderer.setClearColor(0x08212e,1);
 const scene=new T.Scene();scene.fog=new T.FogExp2(0x08212e,.053);
+const feeding=new FeedingObservation(scene);
 const camera=new T.PerspectiveCamera(52,1,.045,76), rig=new T.Group();rig.add(camera);scene.add(rig);
 const ambience=new T.HemisphereLight(0xb4eeff,0x486575,2.25);scene.add(ambience);
 function point(color,power,x,y,z,range){const l=new T.PointLight(color,power,range,2);l.position.set(x,y,z);scene.add(l);}
@@ -49,6 +54,7 @@ floor.rotation.x=-Math.PI/2;scene.add(floor);
 const sandRoutes=Object.entries(habitats).filter(([id])=>id!=='sumikuiuo').flatMap(([,points])=>
   points.map(([u,depth])=>fromWindow(u,.5,depth)));
 const freeReef=addRockyHabitat(scene,floor,sandRoutes);
+addWalkingSand(floor,habitats.kihoubou.map(([u,depth])=>fromWindow(u,.5,depth)));
 const motes=new Float32Array(380*3);for(let i=0;i<motes.length;i+=3){motes[i]=(rnd()-.5)*40;motes[i+1]=rnd()*11-.9;motes[i+2]=(rnd()-.5)*40;}const pg=new T.BufferGeometry();pg.setAttribute('position',new T.BufferAttribute(motes,3));const dust=new T.Points(pg,new T.PointsMaterial({color:0xa2d9e2,size:.026,transparent:true,opacity:.40,depthWrite:false}));scene.add(dust);
 const fish=[], loader=new GLTFLoader();
 let photoReef=null, displayWidth=1, frontBlend=1, specimenScale=1;
@@ -93,7 +99,8 @@ async function populate(id,size,animation,file=id) {
 
     const direction=Math.random()<.5?-1:1;
     const length=Math.max(dim.x,dim.y,dim.z)*scaled.scale.x;
-    fish.push({id,path,mix,anchor,length,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
+    const contact=id==='kihoubou'?walkingContact(obj,scene):null;
+    fish.push({id,path,mix,anchor,length,contact,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
   }
   if(selectedId===id && !selectedFish && !$('#info').hidden)explain(id);
   readySpecies++;
@@ -106,6 +113,7 @@ Promise.allSettled([populate('takaebi',.81,'hover'),populate('akakasago',.69,'sw
   populate('sumikuiuo',.85,'swim','sumikuiuo-tank'),populate('kihoubou',.76,'walk','kihoubou-tank'),addReef(scene).then(mesh=>{photoReef=mesh;updateGallery()})]).then(results=>{
   const failed=results.filter(r=>r.status==='rejected');
   positionFish(time);
+  refreshObservationUI();
   if(!failed.length){status.hidden=true;return;}
   status.textContent='一部の水槽データを読み込めませんでした。再読み込みを試してください。';
   for(const result of failed)console.error(result.reason);
@@ -163,7 +171,7 @@ if(inside){
     pitch=Math.atan2(y-.2,Math.hypot(x,z));
   }
 }central.setAttribute('aria-pressed',inside);central.textContent=inside?'水槽の外へ':'水槽の中央へ';pose();};
-const pb=$('#pause');function pauseUI(){pb.setAttribute('aria-pressed',paused);pb.textContent=paused?'再開':'一時停止';pb.setAttribute('aria-label',paused?'魚の動きを再開':'魚の動きを止める');};pauseUI();pb.onclick=()=>{paused=!paused;pauseUI();};
+const pb=$('#pause');function pauseUI(){pb.setAttribute('aria-pressed',paused);pb.textContent=paused?'再開':'一時停止';pb.setAttribute('aria-label',paused?'魚の動きを再開':'魚の動きを止める');};pauseUI();pb.onclick=()=>{paused=!paused;pauseUI();refreshObservationUI();};
 const ray=new T.Raycaster(), canvas=renderer.domElement;
 const pointers=new Map();
 let drag=null, pinch=null;
@@ -179,9 +187,7 @@ function setFollow(specimen){
   stopButton.hidden=!specimen;
   $('#info').hidden=true;
   $('#view').classList.toggle('inside',inside || !!specimen);
-  hint.textContent=specimen
-    ? facts[specimen.id][0]+'を追従中　·　'+(touchDisplay.matches?'2本指で拡大・縮小':'ホイールで拡大・縮小')
-    : normalHint;
+  refreshObservationUI();
   resize();
 }
 followButton.onclick=()=>{if(selectedFish){setFollow(selectedFish);stopButton.focus({preventScroll:true});}};
@@ -189,6 +195,37 @@ stopButton.onclick=()=>{
   const id=followed.id;
   setFollow(null);
   $('[data-fish="'+id+'"]').focus({preventScroll:true});
+};
+function refreshObservationUI(){
+  const active=feeding.phase!=='idle';
+  feedButton.disabled=active || paused || !fish.some(f=>f.id==='kihoubou') || !fish.some(f=>f.id==='sumikuiuo');
+  feedButton.textContent=active?'給餌中':'餌をまく';
+  if(active){
+    hint.textContent=feeding.phase==='sinking'?'沈む餌にスミクイウオが近づきます':'キホウボウが砂底の餌を探ります';
+  }else{
+    hint.textContent=followed
+      ? facts[followed.id][0]+'を追従中　·　'+(touchDisplay.matches?'2本指で拡大・縮小':'ホイールで拡大・縮小')
+      : normalHint;
+  }
+}
+feedButton.onclick=()=>{
+  if(paused || !feeding.start(fish,followed,time))return;
+  $('#info').hidden=true;
+  if(followed && followed!==feeding.walker && followed!==feeding.swimmer)setFollow(null);
+  if(!followed){
+    const target=new T.Vector3(feeding.x*displayWidth,groundAt(feeding.x*displayWidth,feeding.z)+.7,feeding.z);
+    const screen=target.clone().project(camera);
+    if(inside){
+      target.sub(camera.position);
+      yaw=Math.atan2(target.x,-target.z);
+      pitch=Math.atan2(target.y,Math.hypot(target.x,target.z));
+    }else if(Math.abs(screen.x)>.78 || Math.abs(screen.y)>.74 || Math.abs(screen.z)>1){
+      yaw=0;pitch=0;
+    }
+    pose();
+  }
+  positionFish(time);
+  refreshObservationUI();
 };
 function pickFish(x,y){
   const rect=canvas.getBoundingClientRect();
@@ -246,13 +283,18 @@ canvas.addEventListener('wheel',e=>{
   setZoom(camera.zoom*Math.exp(-e.deltaY*unit*.0015));
 },{passive:false});
 const up=new T.Vector3(0,1,0), normal=new T.Vector3(), tilt=new T.Quaternion();
+function groundAt(x,z){return T.MathUtils.lerp(sandHeight(x,z),-1,frontBlend);}
 function positionFish(t){
   const scale=specimenScale;
+  const oldPhase=feeding.phase;
+  feeding.update(t,displayWidth,scale,groundAt);
+  if(feeding.phase!==oldPhase)refreshObservationUI();
   for(const f of fish){
     const step=motion(f,t);
+    if(feeding.phase!=='idle')feeding.steer(f,step,t,displayWidth,scale);
     const x=(f.anchor.x+step.dx)*displayWidth,z=f.anchor.z+step.dz;
     // The frontal photograph projects its sand onto y=-1. Inside, sample the actual triangles.
-    const ground=T.MathUtils.lerp(sandHeight(x,z),-1,frontBlend);
+    const ground=groundAt(x,z);
     f.path.scale.setScalar(scale);
     f.path.position.set(x,ground+(f.halfHeight+step.clearance)*scale,z);
     f.path.rotation.y=f.axis+step.yaw;
@@ -263,6 +305,7 @@ function positionFish(t){
       f.path.quaternion.setFromAxisAngle(up,f.axis+step.yaw);
       f.path.quaternion.premultiply(tilt.setFromUnitVectors(up,normal));
     }
+    if(f.contact)alignWalkingContact(f,groundAt);
     if(f.mix)f.mix.timeScale=step.clipRate;
   }
 }
