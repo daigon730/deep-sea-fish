@@ -2,7 +2,7 @@ import * as T from 'three';
 import {addReef, addRockyHabitat, aimOutside, fromWindow} from './gallery.js';
 import {habitats, motion, sandHeight, sandVertex} from './ecology.js?v=return1';
 import {connectVR} from './vr.js';
-import {FeedingObservation} from './feeding.js?v=return1';
+import {FeedingObservation} from './feeding.js?v=return2';
 import {walkingContact,alignWalkingContact,addWalkingSand} from './sand-contact.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const $=s=>document.querySelector(s), root=$('#glass'), status=$('#status'), tau=Math.PI*2;

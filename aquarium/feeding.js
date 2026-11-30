@@ -10,6 +10,20 @@ function routePoint(f,time,width){
 function turnAngle(from,to){
   return Math.atan2(Math.sin(to-from),Math.cos(to-from));
 }
+function viewHeading(yaw,ratio){
+  return Math.atan2(Math.sin(yaw),Math.cos(yaw)*ratio);
+}
+function viewTurn(from,angle,ratio){
+  // Cross/dot of both directions after the frontal view scales their X axes.
+  const to=from+angle;
+  return Math.atan2(ratio*Math.sin(angle),
+    ratio*ratio*Math.cos(from)*Math.cos(to)+Math.sin(from)*Math.sin(to));
+}
+function turnTime(from,angle,width){
+  // Reserve enough turning time even if the visitor enters follow view mid-meal.
+  return .80*Math.max(Math.abs(angle),Math.abs(viewTurn(from,angle,1/width)),
+    Math.abs(viewTurn(from,angle,.18/width)));
+}
 function feedingRoute(f,startTime,atFood,depart,foodX,foodZ,width,scale){
   const from=routePoint(f,startTime,width);
   const rejoin=routePoint(f,startTime+depart+returnDuration,width);
@@ -26,8 +40,9 @@ function feedingRoute(f,startTime,atFood,depart,foodX,foodZ,width,scale){
   // can otherwise switch sides at 180 degrees in the middle of a step.
   const approachTurn=turnAngle(from.yaw,facing);
   const departTurn=turnAngle(facing,homeYaw),joinTurn=turnAngle(homeYaw,rejoin.yaw);
-  return {from,at,rejoin,facing,homeDistance,approachTurn,departTurn,joinTurn,
-    width,atFood,depart,departureTime:.80*Math.abs(departTurn),joinTime:.80*Math.abs(joinTurn)};
+  return {from,at,rejoin,facing,homeYaw,homeDistance,approachTurn,departTurn,joinTurn,width,atFood,depart,
+    approachTime:turnTime(from.yaw,approachTurn,width),departureTime:turnTime(facing,departTurn,width),
+    joinTime:turnTime(homeYaw,joinTurn,width)};
 }
 function progress(t,duration){
   return duration>0?T.MathUtils.clamp(t/duration,0,1):1;
@@ -141,15 +156,15 @@ export class FeedingObservation {
     const elapsed=swimming?age:age-landing;
     const sinceMeal=elapsed-route.depart;
     if(sinceMeal>=returnDuration)return;
-    let heading;
+    const ratio=width/route.width;
     if(sinceMeal<0){
-      const pivotTime=.72*Math.abs(route.approachTurn);
+      const pivotTime=route.approachTime;
       const pivot=progress(elapsed,pivotTime);
       const stride=progress(elapsed-pivotTime*.75,route.atFood-pivotTime*.75);
       const blend=smoothstep(stride,0,1);
       step.dx=lerp(route.from.x,route.at.x,blend)-f.anchor.x;
       step.dz=lerp(route.from.z,route.at.z,blend)-f.anchor.z;
-      heading=route.from.yaw+route.approachTurn*smoothstep(pivot,0,1);
+      step.yaw=viewHeading(route.from.yaw,ratio)+viewTurn(route.from.yaw,route.approachTurn,ratio)*smoothstep(pivot,0,1);
       if(swimming){
         const foodHeight=1.8*Math.max(0,1-age/landing);
         step.clearance=lerp(step.clearance,Math.max(.38,foodHeight-f.halfHeight),blend);
@@ -167,7 +182,8 @@ export class FeedingObservation {
       const blend=smoothstep(stride,0,1);
       step.dx=lerp(route.at.x,route.rejoin.x,blend)-f.anchor.x;
       step.dz=lerp(route.at.z,route.rejoin.z,blend)-f.anchor.z;
-      heading=route.facing+route.departTurn*smoothstep(pivot,0,1)+route.joinTurn*smoothstep(align,0,1);
+      step.yaw=viewHeading(route.facing,ratio)+viewTurn(route.facing,route.departTurn,ratio)*smoothstep(pivot,0,1)
+        +viewTurn(route.homeYaw,route.joinTurn,ratio)*smoothstep(align,0,1);
       if(swimming){
         step.clearance=lerp(.38,step.clearance,smoothstep(sinceMeal,0,returnDuration));
       }else{
@@ -176,6 +192,5 @@ export class FeedingObservation {
         step.clipRate=lerp(stepping,step.clipRate,smoothstep(sinceMeal,returnDuration-.4,returnDuration));
       }
     }
-    step.yaw=Math.atan2(Math.sin(heading),Math.cos(heading)*width/route.width);
   }
 }
