@@ -38,7 +38,8 @@ const sandRoutes=Object.entries(habitats).filter(([id])=>id!=='sumikuiuo').flatM
 const freeReef=addRockyHabitat(scene,floor,sandRoutes);
 const motes=new Float32Array(380*3);for(let i=0;i<motes.length;i+=3){motes[i]=(rnd()-.5)*40;motes[i+1]=rnd()*11-.9;motes[i+2]=(rnd()-.5)*40;}const pg=new T.BufferGeometry();pg.setAttribute('position',new T.BufferAttribute(motes,3));const dust=new T.Points(pg,new T.PointsMaterial({color:0xa2d9e2,size:.026,transparent:true,opacity:.40,depthWrite:false}));scene.add(dust);
 const fish=[], loader=new GLTFLoader();
-let photoReef=null, displayWidth=1, frontBlend=1;
+let photoReef=null, displayWidth=1, frontBlend=1, specimenScale=1;
+const touchDisplay=matchMedia("(pointer: coarse)");
 function preserveSpecimenColor(template) {
   const materials=new Set();
   template.traverse(node=>{if(node.isMesh)materials.add(node.material)});
@@ -96,8 +97,12 @@ function updateGallery(){
   const blend=1-T.MathUtils.smoothstep(turn,.04,.32);
   frontBlend=blend;
   displayWidth=T.MathUtils.lerp(1,Math.min(1,camera.aspect/2.947),blend);
+  // Use the physical screen here: an embedded tank may be narrow on desktop too.
+  const phone=touchDisplay.matches && Math.min(screen.width,screen.height)<=600 && !renderer.xr.isPresenting;
+  specimenScale=Math.sqrt(displayWidth)*(phone?1.3:1);
   if(photoReef){
-    photoReef.scale.x=displayWidth;
+    // On phones the camera crops the wide reef. Only habitat spacing adapts to the glass.
+    photoReef.scale.x=phone?1:displayWidth;
     photoReef.visible=blend>0;
     photoReef.material.transparent=true;
     photoReef.material.depthWrite=blend>.99;
@@ -131,7 +136,7 @@ cv3.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-dra
 cv3.onpointerup=e=>{if(drag&&!drag.moved){const r=cv3.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);for(const hit of ray.intersectObjects(fish.map(x=>x.path),true)){let a=hit.object;while(a&&!a.userData.id)a=a.parent;if(a?.userData.id){explain(a.userData.id);break}}}drag=null;};cv3.onpointercancel=()=>{drag=null;};
 const up=new T.Vector3(0,1,0), normal=new T.Vector3(), tilt=new T.Quaternion();
 function positionFish(t){
-  const scale=Math.sqrt(displayWidth);
+  const scale=specimenScale;
   for(const f of fish){
     const step=motion(f,t);
     const x=(f.anchor.x+step.dx)*displayWidth,z=f.anchor.z+step.dz;
