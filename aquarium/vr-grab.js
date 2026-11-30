@@ -69,7 +69,7 @@ export function setupFishGrabbing(xr,rig,fish){
       elapsed:0, travel:T.MathUtils.clamp(position.distanceTo(gripPoint)*.12,.08,.55),nextPulse:0};
     hand.beam.visible=hand.marker.visible=false;
     if(f.contact)f.contact.shadow.visible=false;
-    pulse(hand.source,.22,55);
+    pulse(hand.source,.55,95);
   }
 
   function release(hand){
@@ -127,7 +127,7 @@ export function setupFishGrabbing(xr,rig,fish){
       held.f.path.position.copy(held.shown);
       held.f.path.quaternion.copy(held.facing);
       if(held.elapsed>=Math.max(held.travel+.7,held.nextPulse)){
-        pulse(hand.source,.085,32);
+        pulse(hand.source,.25,65);
         held.nextPulse=held.elapsed+1.15;
       }
     }

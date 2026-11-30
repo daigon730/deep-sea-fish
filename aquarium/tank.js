@@ -2,7 +2,7 @@ import * as T from 'three';
 import {addReef, addRockyHabitat, aimOutside, fromWindow} from './gallery.js';
 import {habitats, motion, sandHeight, sandVertex} from './ecology.js?v=return1';
 import {connectVR} from './vr.js?v=grip2';
-import {setupFishGrabbing} from './vr-grab.js';
+import {setupFishGrabbing} from './vr-grab.js?v=haptics2';
 import {FeedingObservation} from './feeding.js?v=return2';
 import {walkingContact,alignWalkingContact,addWalkingSand} from './sand-contact.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
