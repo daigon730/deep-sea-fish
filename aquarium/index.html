@@ -7,7 +7,7 @@
   <link rel="icon" href="data:,">
   <title>南さつまの深海水族館 | 水槽試作</title>
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
-  <link rel="stylesheet" href="./tank.css?v=feeding1">
+  <link rel="stylesheet" href="./tank.css?v=grip2">
 </head>
 <body>
 <main id="view">
@@ -24,7 +24,7 @@
       </div>
       <div class="buttons"><button id="feed" disabled>餌をまく</button><button id="camera" aria-pressed="false">水槽の中央へ</button><button id="stop-follow" hidden>追従を終了</button><button id="xr" hidden>VRで見る</button><button id="pause" aria-pressed="false">一時停止</button></div>
     </div>
-    <aside id="info" aria-live="polite" hidden><h2 id="name"></h2><p id="detail"></p><div class="buttons"><button id="follow" hidden>この魚を追う</button><a id="source" aria-label="この生き物の参考資料（別タブで開く）" target="_blank" rel="noopener" hidden>参考資料 ↗</a><button id="close">閉じる</button></div></aside>
+    <aside id="info" aria-live="polite" hidden><h2 id="name"></h2><p id="detail"></p><div class="buttons"><button id="follow" hidden>この魚を追う</button><a id="source" aria-label="この生き物の参考資料（別タブで開く）" target="_blank" rel="noopener" hidden>参考資料 ↗</a><a id="quest-link" href="https://www.oculus.com/open_url/?url=https%3A%2F%2Fdaigon730.github.io%2Fdeep-sea-fish%2Faquarium%2F" target="_blank" rel="noopener" hidden>Meta Quest に水槽を送る ↗</a><button id="close">閉じる</button></div></aside>
   </footer>
 </main>
 <template id="file-help">
@@ -39,7 +39,7 @@
     loadStatus.classList.add('file-help');
     loadStatus.replaceChildren(document.querySelector('#file-help').content.cloneNode(true));
   }else{
-    import('./tank.js?v=grip1').catch(error=>{
+    import('./tank.js?v=grip2').catch(error=>{
       console.error(error);
       if(!loadStatus.dataset.error){
         loadStatus.textContent='水槽を起動できませんでした。ページを再読み込みしてください。';

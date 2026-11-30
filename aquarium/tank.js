@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {addReef, addRockyHabitat, aimOutside, fromWindow} from './gallery.js';
 import {habitats, motion, sandHeight, sandVertex} from './ecology.js?v=return1';
-import {connectVR} from './vr.js?v=grip1';
+import {connectVR} from './vr.js?v=grip2';
 import {setupFishGrabbing} from './vr-grab.js';
 import {FeedingObservation} from './feeding.js?v=return2';
 import {walkingContact,alignWalkingContact,addWalkingSand} from './sand-contact.js';
@@ -26,6 +26,7 @@ const normalHint=hint.textContent;
 let vrAvailable=false;
 function explain(id, specimen=null){
   selectedId=id;
+  $('#quest-link').hidden=true;
   const responder=[feeding.swimmer,feeding.walker].find(f=>f?.id===id);
   selectedFish=specimen ?? (followed?.id===id ? followed : responder) ?? fish.find(f=>f.id===id);
   const [name,detail]=facts[id];
@@ -323,7 +324,7 @@ connectVR({
   availability(supported){vrAvailable=supported;refreshObservationUI();},
   enter(){if(followed)setFollow(null);rig.position.set(0,.16,0);camera.position.set(0,0,0);camera.quaternion.identity();},
   leave:pose,
-  notice(message){selectedId=null;selectedFish=null;followButton.hidden=true;$('#source').hidden=true;$('#name').textContent='VRで見る';$('#detail').textContent=message;$('#info').hidden=false;}
+  notice(message,sendToQuest=false){$('#quest-link').hidden=!sendToQuest;selectedId=null;selectedFish=null;followButton.hidden=true;$('#source').hidden=true;$('#name').textContent='VRで見る';$('#detail').textContent=message;$('#info').hidden=false;}
 });
 renderer.setAnimationLoop(ms=>{
   const dt=prev===undefined?0:T.MathUtils.clamp((ms-prev)*.001,0,.05);

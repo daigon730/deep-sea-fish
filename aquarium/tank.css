@@ -48,4 +48,4 @@ button:focus-visible{outline:2px solid #ecd9b1;outline-offset:2px}
   #view:not(.inside) .dock{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}
 }
 
-#source{margin-right:18px;color:#b9dfda;font-size:13px}
+#source,#quest-link{margin-right:18px;color:#b9dfda;font-size:13px}

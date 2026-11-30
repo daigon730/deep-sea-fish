@@ -22,7 +22,7 @@ export function connectVR({button, renderer, enter, leave, notice, availability}
   button.onclick=async()=>{
     if(busy)return;
     if(!globalThis.isSecureContext){notice('VRはHTTPSのページで利用できます。');return;}
-    if(!xr || (desktopMac && supported===false)){notice(connectionGuide);refresh();return;}
+    if(!xr || (desktopMac && supported===false)){notice(connectionGuide,true);refresh();return;}
     busy=true;button.disabled=true;
     let session;
     try{
@@ -42,7 +42,7 @@ export function connectVR({button, renderer, enter, leave, notice, availability}
       if(session && active===session){try{await session.end();}catch{}}
       if(!active)leave();
       if(error.name==='NotAllowedError')notice('VRの開始にはブラウザまたはヘッドセットでの許可が必要です。');
-      else if(!supported || error.name==='NotSupportedError')notice(connectionGuide);
+      else if(!supported || error.name==='NotSupportedError')notice(connectionGuide,true);
       else notice('VRを開始できませんでした。ヘッドセットとの接続を確認して、もう一度押してください。');
       refresh();
     }finally{busy=false;button.disabled=false;if(!active)button.textContent='VRで見る';}
