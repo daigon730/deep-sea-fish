@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {addReef, addRockyHabitat, aimOutside, fromWindow} from './gallery.js';
 import {habitats, motion, sandHeight, sandVertex} from './ecology.js?v=return1';
-import {connectVR} from './vr.js';
+import {connectVR} from './vr.js?v=grip1';
+import {setupFishGrabbing} from './vr-grab.js';
 import {FeedingObservation} from './feeding.js?v=return2';
 import {walkingContact,alignWalkingContact,addWalkingSand} from './sand-contact.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -22,6 +23,7 @@ let selectedId=null, selectedFish=null, followed=null;
 const followButton=$('#follow'), stopButton=$('#stop-follow'), hint=$('#hint');
 const feedButton=$('#feed');
 const normalHint=hint.textContent;
+let vrAvailable=false;
 function explain(id, specimen=null){
   selectedId=id;
   const responder=[feeding.swimmer,feeding.walker].find(f=>f?.id===id);
@@ -57,6 +59,7 @@ const freeReef=addRockyHabitat(scene,floor,sandRoutes);
 addWalkingSand(floor,habitats.kihoubou.map(([u,depth])=>fromWindow(u,.5,depth)));
 const motes=new Float32Array(380*3);for(let i=0;i<motes.length;i+=3){motes[i]=(rnd()-.5)*40;motes[i+1]=rnd()*11-.9;motes[i+2]=(rnd()-.5)*40;}const pg=new T.BufferGeometry();pg.setAttribute('position',new T.BufferAttribute(motes,3));const dust=new T.Points(pg,new T.PointsMaterial({color:0xa2d9e2,size:.026,transparent:true,opacity:.40,depthWrite:false}));scene.add(dust);
 const fish=[], loader=new GLTFLoader();
+const updateGrabs=setupFishGrabbing(renderer.xr,rig,fish);
 let photoReef=null, displayWidth=1, frontBlend=1, specimenScale=1;
 const touchDisplay=matchMedia("(pointer: coarse)");
 function preserveSpecimenColor(template) {
@@ -100,7 +103,9 @@ async function populate(id,size,animation,file=id+'.glb') {
     const direction=Math.random()<.5?-1:1;
     const length=Math.max(dim.x,dim.y,dim.z)*scaled.scale.x;
     const contact=id==='kihoubou'?walkingContact(obj,scene):null;
-    fish.push({id,path,mix,anchor,length,contact,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
+    const halfSize=dim.clone().multiplyScalar(scaled.scale.x*.5);
+    const grabBounds=new T.Box3(halfSize.clone().negate(),halfSize).expandByScalar(.025);
+    fish.push({id,path,mix,anchor,length,contact,grabBounds,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
   }
   if(selectedId===id && !selectedFish && !$('#info').hidden)explain(id);
   readySpecies++;
@@ -206,7 +211,7 @@ function refreshObservationUI(){
   }else{
     hint.textContent=followed
       ? facts[followed.id][0]+'を追従中　·　'+(touchDisplay.matches?'2本指で拡大・縮小':'ホイールで拡大・縮小')
-      : normalHint;
+      : vrAvailable?'VRでは魚に光線を合わせ、横のグリップを握って掴みます':normalHint;
   }
 }
 feedButton.onclick=()=>{
@@ -298,7 +303,7 @@ function positionFish(t){
     const ground=groundAt(x,z);
     f.path.scale.setScalar(scale);
     f.path.position.set(x,ground+(f.halfHeight+step.clearance)*scale,z);
-    f.path.rotation.y=f.axis+step.yaw;
+    f.path.rotation.set(0,f.axis+step.yaw,0);
     if(f.id==='kihoubou' || f.id==='akakasago'){
       const slope=1-frontBlend;
       normal.set((sandHeight(x-.04,z)-sandHeight(x+.04,z))*slope/.08,1,
@@ -315,8 +320,22 @@ renderer.xr.addEventListener('sessionstart',updateGallery);
 renderer.xr.addEventListener('sessionend',pose);
 connectVR({
   button:$('#xr'),renderer,
+  availability(supported){vrAvailable=supported;refreshObservationUI();},
   enter(){if(followed)setFollow(null);rig.position.set(0,.16,0);camera.position.set(0,0,0);camera.quaternion.identity();},
   leave:pose,
   notice(message){selectedId=null;selectedFish=null;followButton.hidden=true;$('#source').hidden=true;$('#name').textContent='VRで見る';$('#detail').textContent=message;$('#info').hidden=false;}
 });
-renderer.setAnimationLoop(ms=>{const dt=prev===undefined?0:Math.min((ms-prev)*.001,.05);prev=ms;if(!paused){time+=dt;for(const f of fish)f.mix?.update(dt);positionFish(time);dust.rotation.y=time*.005;dust.position.y=Math.sin(time*.08)*.14;}if(followed)aimAtFish();renderer.render(scene,camera);});
+renderer.setAnimationLoop(ms=>{
+  const dt=prev===undefined?0:T.MathUtils.clamp((ms-prev)*.001,0,.05);
+  prev=ms;
+  if(!paused){
+    time+=dt;
+    for(const f of fish)f.mix?.update(dt);
+    dust.rotation.y=time*.005;
+    dust.position.y=Math.sin(time*.08)*.14;
+  }
+  if(!paused || renderer.xr.isPresenting)positionFish(time);
+  if(renderer.xr.isPresenting)updateGrabs(dt);
+  if(followed)aimAtFish();
+  renderer.render(scene,camera);
+});
