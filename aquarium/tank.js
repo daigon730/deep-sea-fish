@@ -2,7 +2,8 @@ import * as T from 'three';
 import {addReef, addRockyHabitat, aimOutside, fromWindow} from './gallery.js';
 import {habitats, motion, sandHeight, sandVertex} from './ecology.js?v=return1';
 import {connectVR} from './vr.js?v=grip2';
-import {setupFishGrabbing} from './vr-grab.js?v=haptics2';
+import {setupFishGrabbing} from './vr-grab.js?v=grip-motion1';
+import {makeGripClip} from './grip-motion.js';
 import {FeedingObservation} from './feeding.js?v=return2';
 import {walkingContact,alignWalkingContact,addWalkingSand} from './sand-contact.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -85,6 +86,7 @@ async function populate(id,size,animation,file=id+'.glb') {
   const asset=await loader.loadAsync('./assets/'+file);
   const template=asset.scene;
   const clip=asset.animations.find(a=>a.name.toLowerCase()===animation);
+  const gripClip=makeGripClip(id,asset.animations);
   if(id!=='akakasago')preserveSpecimenColor(template);
   const box=new T.Box3().setFromObject(template,true);
   const center=box.getCenter(new T.Vector3()),dim=box.getSize(new T.Vector3());
@@ -96,7 +98,12 @@ async function populate(id,size,animation,file=id+'.glb') {
     scaled.scale.setScalar(size*(.92+.14*Math.random())/Math.max(dim.x,dim.y,dim.z));
     const path=new T.Group();path.add(scaled);path.userData.id=id;scene.add(path);
     const mix=clip?new T.AnimationMixer(obj):null;
-    if(mix){const action=mix.clipAction(clip);action.play();action.time=Math.random()*clip.duration;}
+    const baseAction=mix?.clipAction(clip);
+    if(baseAction){
+      baseAction.play();
+      baseAction.time=Math.random()*clip.duration;
+      mix.update(0);
+    }
     const anchor=fromWindow(u,.5,depth);
     const pointed=id==='takaebi' && i===0;
     anchor.x+=(Math.random()-.5)*(pointed?.06:.23);
@@ -106,7 +113,7 @@ async function populate(id,size,animation,file=id+'.glb') {
     const contact=id==='kihoubou'?walkingContact(obj,scene):null;
     const halfSize=dim.clone().multiplyScalar(scaled.scale.x*.5);
     const grabBounds=new T.Box3(halfSize.clone().negate(),halfSize).expandByScalar(.025);
-    fish.push({id,path,mix,anchor,length,contact,grabBounds,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
+    fish.push({id,path,mix,baseAction,gripClip,anchor,length,contact,grabBounds,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
   }
   if(selectedId===id && !selectedFish && !$('#info').hidden)explain(id);
   readySpecies++;

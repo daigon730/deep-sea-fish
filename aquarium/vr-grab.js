@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {beatDuration,blendGripPose} from './grip-motion.js';
 
 // XRInputSource.gamepad identifies the physical controller that performed the squeeze.
 function pulse(source,strength,duration){
@@ -58,10 +59,50 @@ export function setupFishGrabbing(xr,rig,fish){
     return touched ?? aimed;
   }
 
+  function startBeat(hand,initial){
+    const held=hand.hold;
+    held.beatAge=0;
+    held.initial=initial;
+    held.returnKick=false;
+    if(held.f.gripClip && held.f.baseAction){
+      held.action=held.f.mix.clipAction(held.f.gripClip);
+      held.action.reset().setEffectiveWeight(0).play();
+      held.action.paused=true;
+    }
+    const duration=initial?95:65;
+    pulse(hand.source,initial?.55:.25,duration);
+    held.pulseUntil=held.elapsed+duration/1000;
+  }
+
+  function updateBeat(hand,dt){
+    const held=hand.hold, f=held.f;
+    if(!held.action)return;
+    held.beatAge+=dt;
+    const age=held.beatAge;
+    if(age>=beatDuration){
+      blendGripPose(f,held.action,0);
+      held.action=null;
+      return;
+    }
+    const shrimp=f.id==='takaebi';
+    // The original escape folds at 0.36 s. Start there so the grip pulse coincides with the flick.
+    held.action.time=shrimp?.36+age*1.7:age;
+    const envelope=T.MathUtils.smoothstep(age,0,.05)*(1-T.MathUtils.smoothstep(age,.26,beatDuration));
+    blendGripPose(f,held.action,(held.initial?1:.65)*envelope);
+    // The fish reverse their bend mid-beat. The shrimp makes one thrust and then unfolds.
+    if(!shrimp && !held.returnKick && age>=.19){
+      pulse(hand.source,held.initial?.36:.18,55);
+      held.pulseUntil=held.elapsed+.055;
+      held.returnKick=true;
+    }
+  }
+
   function take(hand){
     if(hand.hold || !canGrab(hand))return;
     const f=target(hand);
     if(!f)return;
+    const back=returning.get(f);
+    if(back?.action)blendGripPose(f,back.action,0);
     returning.delete(f);
     const position=f.path.position.clone(), rotation=f.path.quaternion.clone();
     hand.hold={f,position,rotation,shown:position.clone(),facing:rotation.clone(),
@@ -69,14 +110,17 @@ export function setupFishGrabbing(xr,rig,fish){
       elapsed:0, travel:T.MathUtils.clamp(position.distanceTo(gripPoint)*.12,.08,.55),nextPulse:0};
     hand.beam.visible=hand.marker.visible=false;
     if(f.contact)f.contact.shadow.visible=false;
-    pulse(hand.source,.55,95);
+    startBeat(hand,true);
   }
 
   function release(hand){
     const held=hand.hold;
     if(!held)return;
     // Use the last displayed pose even if tracking was lost between two simulation frames.
-    returning.set(held.f,{position:held.shown,rotation:held.facing,elapsed:0,duration:0});
+    returning.set(held.f,{position:held.shown,rotation:held.facing,elapsed:0,duration:0,
+      action:held.action,weight:held.action?.getEffectiveWeight() ?? 0});
+    // Cancel a pulse that is still running when the grip or tracking is lost.
+    if(held.elapsed<held.pulseUntil)pulse(hand.source,0,0);
     hand.hold=null;
   }
   function visibilityChanged(){
@@ -108,7 +152,10 @@ export function setupFishGrabbing(xr,rig,fish){
     for(const hand of hands){
       release(hand);hand.source=null;hand.beam.visible=hand.marker.visible=false;
     }
-    for(const f of returning.keys())if(f.contact)f.contact.shadow.visible=true;
+    for(const [f,back] of returning){
+      if(back.action)blendGripPose(f,back.action,0);
+      if(f.contact)f.contact.shadow.visible=true;
+    }
     returning.clear();
   });
 
@@ -127,13 +174,19 @@ export function setupFishGrabbing(xr,rig,fish){
       held.f.path.position.copy(held.shown);
       held.f.path.quaternion.copy(held.facing);
       if(held.elapsed>=Math.max(held.travel+.7,held.nextPulse)){
-        pulse(hand.source,.25,65);
+        startBeat(hand,false);
         held.nextPulse=held.elapsed+1.15;
       }
+      updateBeat(hand,dt);
     }
     for(const [f,back] of returning){
       if(!back.duration)back.duration=T.MathUtils.clamp(back.position.distanceTo(f.path.position)*.30,.4,2.2);
       back.elapsed+=dt;
+      if(back.action){
+        const weight=back.weight*(1-T.MathUtils.smoothstep(back.elapsed,0,.09));
+        blendGripPose(f,back.action,weight);
+        if(!weight)back.action=null;
+      }
       if(back.elapsed>=back.duration){
         if(f.contact)f.contact.shadow.visible=true;
         returning.delete(f);
