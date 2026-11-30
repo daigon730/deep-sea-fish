@@ -98,7 +98,10 @@ h1 { margin:.24em 0 .3em; font-size:clamp(2.1rem,4.8vw,3.85rem); letter-spacing:
 @media(prefers-reduced-motion:reduce) { .water img { transition:none; } }
 #aquarium { margin-top:clamp(25px,4vw,48px); }
 .aquarium-heading { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.4rem 1rem; margin-bottom:12px; }
-.aquarium-heading a { font-size:.9rem; }
+.aquarium-links { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem 1rem; }
+.aquarium-links a { display:inline-flex; align-items:center; min-height:44px; font-size:.9rem; }
+.aquarium-links .quest-launch { padding:.5rem 1rem; border-radius:2rem; color:white; background:#1b574c; font-weight:650; text-decoration:none; }
+.quest-launch:hover { background:#123e36; }
 #aquarium iframe { display:block; width:100%; height:auto; aspect-ratio:16/9; min-height:380px; border:0; border-radius:16px; background:#0b1821; }
 @media (max-width:600px) { #aquarium iframe { height:clamp(540px,74svh,680px); } }
 </style>
@@ -126,7 +129,10 @@ h1 { margin:.24em 0 .3em; font-size:clamp(2.1rem,4.8vw,3.85rem); letter-spacing:
 <section id="aquarium" aria-labelledby="aquarium-title">
   <div class="aquarium-heading">
     <h2 id="aquarium-title" class="section-title">南さつまの深海水族館</h2>
-    <a href="aquarium/">水槽だけを開く</a>
+    <div class="aquarium-links">
+      <a href="aquarium/">水槽だけを開く</a>
+      <a class="quest-launch" href="https://www.oculus.com/open_url/?url=https%3A%2F%2Fdaigon730.github.io%2Fdeep-sea-fish%2Faquarium%2F" target="_blank" rel="noopener">Meta Quest に水槽を送る ↗</a>
+    </div>
   </div>
   <iframe src="aquarium/" title="南さつまの深海水族館の操作できる水槽" loading="lazy" allow="xr-spatial-tracking 'self'; fullscreen 'self'" allowfullscreen></iframe>
 </section>
