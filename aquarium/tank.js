@@ -77,8 +77,8 @@ function preserveSpecimenColor(template) {
 
 let readySpecies=0;
 const speciesCount=Object.keys(facts).length;
-async function populate(id,size,animation,file=id) {
-  const asset=await loader.loadAsync('./assets/'+file+'.glb');
+async function populate(id,size,animation,file=id+'.glb') {
+  const asset=await loader.loadAsync('./assets/'+file);
   const template=asset.scene;
   const clip=asset.animations.find(a=>a.name.toLowerCase()===animation);
   if(id!=='akakasago')preserveSpecimenColor(template);
@@ -110,7 +110,7 @@ async function populate(id,size,animation,file=id) {
 }
 status.textContent='生き物を準備しています（0／'+speciesCount+'種）';
 Promise.allSettled([populate('takaebi',.81,'hover'),populate('akakasago',.69,'swim'),
-  populate('sumikuiuo',.85,'swim','sumikuiuo-tank'),populate('kihoubou',.76,'walk','kihoubou-tank'),addReef(scene).then(mesh=>{photoReef=mesh;updateGallery()})]).then(results=>{
+  populate('sumikuiuo',.85,'swim','sumikuiuo-tank.glb?v=swim-light1'),populate('kihoubou',.76,'walk','kihoubou-tank.glb'),addReef(scene).then(mesh=>{photoReef=mesh;updateGallery()})]).then(results=>{
   const failed=results.filter(r=>r.status==='rejected');
   positionFish(time);
   refreshObservationUI();
