@@ -3,6 +3,19 @@ import {motion} from './ecology.js?v=return1';
 
 const landing=6, searchEnd=13, returnDuration=8, end=searchEnd+returnDuration;
 const {lerp,smoothstep}=T.MathUtils;
+// Times are measured from the feed button press. Each strike consumes its own grain.
+const bites={
+  sumikuiuo:[4.42,5.18], kihoubou:[10.88,11.65,12.44],
+  takaebi:[8.48,9.65,10.82,12.00], akakasago:[5.66,6.92,8.26]
+};
+const grainCount=Object.values(bites).reduce((n,times)=>n+times.length,0);
+function biteStroke(age,times,lead,recover){
+  for(const at of times){
+    if(age>=at-lead && age<at+recover)
+      return smoothstep(age,at-lead,at)*(1-smoothstep(age,at,at+recover));
+  }
+  return 0;
+}
 function routePoint(f,time,width){
   const step=motion(f,time,width);
   return {x:f.anchor.x+step.dx,z:f.anchor.z+step.dz,yaw:step.yaw};
@@ -29,13 +42,15 @@ function feedingRoute(f,startTime,atFood,depart,foodX,foodZ,width,scale){
   const rejoin=routePoint(f,startTime+depart+returnDuration,width);
   const dx=(foodX-from.x)*width,dz=foodZ-from.z;
   const distance=Math.hypot(dx,dz);
-  const reach=Math.min(f.length*.39*scale,.5*distance);
+  const poisedReach=f.feedingPose.reach+(f.id==='akakasago' ? .16*f.length : 0);
+  const reach=Math.min(poisedReach*scale,.85*distance);
   const fraction=distance>0?1-reach/distance:0;
   const at={x:lerp(from.x,foodX,fraction),z:lerp(from.z,foodZ,fraction)};
-  const facing=distance>.0001?Math.atan2(dz,-dx):from.yaw;
+  const noseOffset=f.id==='akakasago'?Math.PI:0;
+  const facing=distance>.0001?Math.atan2(dz,-dx)+noseOffset:from.yaw;
   const homeX=(rejoin.x-at.x)*width,homeZ=rejoin.z-at.z;
   const homeDistance=Math.hypot(homeX,homeZ);
-  const homeYaw=homeDistance>.0001?Math.atan2(homeZ,-homeX):facing;
+  const homeYaw=homeDistance>.0001?Math.atan2(homeZ,-homeX)+noseOffset:facing;
   // Decide each signed turn once. A shortest turn against a moving heading
   // can otherwise switch sides at 180 degrees in the middle of a step.
   const approachTurn=turnAngle(from.yaw,facing);
@@ -51,8 +66,12 @@ function progress(t,duration){
 export class FeedingObservation {
   constructor(scene){
     this.phase='idle';
+    this.meals=new Map();
+    this.round=0;
+    this.mouthWorld=new T.Vector3();
+    this.clawWorld=new T.Vector3();
     this.grains=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),
-      new T.MeshStandardMaterial({color:0xb37553,roughness:.94}),9);
+      new T.MeshStandardMaterial({color:0xb37553,roughness:.94}),grainCount);
     this.grains.name='観察用の餌';
     this.grains.instanceMatrix.setUsage(T.DynamicDrawUsage);
     this.grains.frustumCulled=false;
@@ -75,85 +94,125 @@ export class FeedingObservation {
     scene.add(this.grains,this.shadows);
   }
 
-  start(fish,followed,time,width=1,scale=1){
-    if(this.phase!=='idle')return false;
-    const candidates=id=>fish.filter(f=>f.id===id && (followed?.id!==id || f===followed));
-    let distance=Infinity;
-    for(const walker of candidates('kihoubou')){
-      const bottom=routePoint(walker,time+landing);
-      for(const swimmer of candidates('sumikuiuo')){
-        const water=routePoint(swimmer,time);
+  responder(id){
+    for(const f of this.meals.keys())if(f.id===id)return f;
+    return null;
+  }
+
+  start(fish,focus,time,width=1,scale=1){
+    if(this.phase!=='idle' || !fish.length)return false;
+    const candidates=id=>fish.filter(f=>f.id===id && (focus?.id!==id || f===focus));
+    const choose=id=>{const group=candidates(id);return group.length?group[this.round%group.length]:null;};
+    let walker=choose('kihoubou'),swimmer=choose('sumikuiuo'),shared=null,nearest=Infinity;
+    for(const k of candidates('kihoubou')){
+      const bottom=routePoint(k,time+landing,width);
+      for(const s of candidates('sumikuiuo')){
+        const water=routePoint(s,time,width);
         const dx=water.x-bottom.x,dz=water.z-bottom.z;
-        const separation=Math.hypot(dx,dz);
-        if(separation>=distance)continue;
-        distance=separation;
-        this.walker=walker;this.swimmer=swimmer;
-        const angle=Math.atan2(dz,dx)+.42;
-        const side=Math.cos(angle),depth=Math.sin(angle);
-        // Keep room for walking even when portrait framing compresses the sand in X.
+        const distance=Math.hypot(dx,dz);
+        if(distance>=nearest)continue;
+        nearest=distance;walker=k;swimmer=s;
+        const angle=Math.atan2(dz,dx)+.42,side=Math.cos(angle),depth=Math.sin(angle);
         const forward=Math.sign(depth || 1)*Math.max(Math.abs(depth),.50);
         const extent=Math.hypot(side,forward);
         const screenStride=Math.hypot(side*width,forward)/extent;
-        const span=Math.max(.95,(walker.length*.39+.50)*scale/screenStride);
-        this.x=bottom.x+span*side/extent;
-        this.z=bottom.z+span*forward/extent;
+        const span=Math.max(.95,(walker.feedingPose.reach+.50)*scale/screenStride);
+        shared={x:bottom.x+span*side/extent,z:bottom.z+span*forward/extent};
       }
     }
-    if(!Number.isFinite(distance))return false;
-    this.swimRoute=feedingRoute(this.swimmer,time,4.1,landing,this.x,this.z,width,scale);
-    this.walkRoute=feedingRoute(this.walker,time+landing,4.4,searchEnd-landing,this.x,this.z,width,scale);
+
+    const add=(f,delay,arrival,depart,site)=>{
+      if(!f)return;
+      const from=routePoint(f,time+delay,width);
+      if(!site){
+        // Drop a small portion just ahead of this animal, in its own patch of habitat.
+        const facing=from.yaw-(f.id==='akakasago'?Math.PI:0);
+        const distance=Math.max(.23*scale,(f.feedingPose.reach+.29)*scale);
+        site={x:from.x-Math.cos(facing)*distance/width,z:from.z+Math.sin(facing)*distance};
+      }
+      const route=feedingRoute(f,time+delay,arrival-delay,depart-delay,site.x,site.z,width,scale);
+      this.meals.set(f,{delay,route,site,times:bites[f.id]});
+    };
+    add(swimmer,0,4.05,landing,shared);
+    add(walker,landing,10.4,searchEnd,shared);
+    add(choose('akakasago'),0,5.05,9.1);
+    add(choose('takaebi'),2.4,7.9,searchEnd);
+    this.focus=focus;
+    const site=this.meals.get(focus)?.site ?? shared ?? this.meals.values().next().value.site;
+    this.x=site.x;this.z=site.z;
+    this.round++;
     this.started=time;
     this.phase='sinking';
-    this.grains.visible=true;
     return true;
   }
 
-  update(time,width,scale,groundAt){
+  update(time){
     if(this.phase==='idle')return;
     const age=time-this.started;
     if(age>=end){
       this.phase='idle';
-      this.grains.visible=false;
-      this.shadows.visible=false;
-      this.swimmer=this.walker=null;
+      this.grains.visible=this.shadows.visible=false;
+      this.meals.clear();this.focus=null;
       return;
     }
     this.phase=age<landing?'sinking':age<searchEnd?'bottom':'returning';
-    const water=Math.max(0,1-age/landing);
-    const remaining=1-smoothstep(age,landing+4.6,searchEnd);
-    this.grains.visible=remaining>0;
-    this.shadows.visible=remaining>0 && water<.17;
-    this.shadows.material.uniforms.opacity.value=.62*(1-smoothstep(water,0,.17));
+    if(this.phase==='returning')this.grains.visible=this.shadows.visible=false;
+  }
+
+  drawFood(time,width,scale,groundAt){
+    if(this.phase==='idle')return;
+    if(this.phase==='returning')return;
+    const age=time-this.started, water=Math.max(0,1-age/landing);
     const pose=this.transform;
-    for(let i=0;i<this.grains.count;i++){
-      const angle=i*2.4,spread=.075*Math.sqrt(i);
-      const x=(this.x+spread*Math.cos(angle))*width+water*.09*Math.sin(age+i)*scale;
-      const z=this.z+spread*Math.sin(angle);
-      const radius=(.014+.003*(i%3))*scale*remaining;
-      const ground=groundAt(x,z);
-      const y=ground+radius*.48+water*(1.65+.04*i)*scale;
-      pose.position.set(x,y,z);
-      pose.rotation.set(.21*Math.sin(angle),age*water+i,.16*Math.cos(angle));
-      pose.scale.set(radius*1.4,radius*.55,radius*.82);
-      pose.updateMatrix();
-      this.grains.setMatrixAt(i,pose.matrix);
-      if(this.shadows.visible){
-        pose.position.set(x,ground+.0009,z);
-        pose.rotation.set(-Math.PI/2,0,0);
-        pose.scale.set(radius*4,radius*3,1);
+    let index=0,anyVisible=false;
+    for(const [f,{times,site}] of this.meals){
+      const mouth=f.feedingPose.head.localToWorld(this.mouthWorld.copy(f.feedingPose.mouth));
+      for(const [i,at] of times.entries()){
+        const angle=i*2.4,spread=.050*Math.sqrt(i)*scale;
+        const x=site.x*width+spread*Math.cos(angle)+water*.045*Math.sin(age+i)*scale;
+        const z=site.z+spread*Math.sin(angle);
+        const radius=(.021+.003*(i%3))*scale;
+        const ground=groundAt(x,z);
+        const y=ground+radius*.48+water*(1.65+.04*i)*scale;
+        // Each piece travels the last short distance to the moving mouth, then disappears.
+        const claws=f.feedingPose.claws;
+        const gather=smoothstep(age,at-(claws.length ? .55 : .26),at-.04);
+        const remaining=1-smoothstep(age,at-.055,at+.025);
+        anyVisible ||= remaining>0;
+        pose.position.set(x,y,z);
+        if(claws.length && gather>0 && gather<1){
+          const claw=claws[i%claws.length];
+          const tip=claw.node.localToWorld(this.clawWorld.copy(claw.tip));
+          pose.position.lerp(tip,smoothstep(age,at-.55,at-.34));
+          pose.position.lerp(mouth,smoothstep(age,at-.34,at-.04));
+        }else{
+          pose.position.lerp(mouth,gather);
+        }
+        pose.rotation.set(.21*Math.sin(angle),age*water+i,.16*Math.cos(angle));
+        pose.scale.set(1.4,.58,.82).multiplyScalar(radius*remaining);
         pose.updateMatrix();
-        this.shadows.setMatrixAt(i,pose.matrix);
+        this.grains.setMatrixAt(index,pose.matrix);
+        pose.position.y=ground+.0009;
+        pose.rotation.set(-Math.PI/2,0,0);
+        pose.scale.set(radius*4*remaining*(1-gather),radius*3*remaining*(1-gather),1);
+        pose.updateMatrix();
+        this.shadows.setMatrixAt(index++,pose.matrix);
       }
     }
+    this.grains.count=this.shadows.count=index;
+    this.grains.visible=anyVisible;
+    this.shadows.visible=anyVisible && water<.17;
+    this.shadows.material.uniforms.opacity.value=.62*(1-smoothstep(water,0,.17));
     this.grains.instanceMatrix.needsUpdate=true;
     if(this.shadows.visible)this.shadows.instanceMatrix.needsUpdate=true;
   }
 
-  steer(f,step,time,width){
-    const swimming=f===this.swimmer,age=time-this.started;
-    if(!swimming && (f!==this.walker || age<=landing))return;
-    const route=swimming?this.swimRoute:this.walkRoute;
-    const elapsed=swimming?age:age-landing;
+  steer(f,step,time,width,scale){
+    const meal=this.meals.get(f);
+    const age=time-this.started;
+    if(!meal || age<meal.delay)return;
+    const {route,times}=meal, elapsed=age-meal.delay;
+    const swimming=f.id==='sumikuiuo',walking=f.id==='kihoubou';
     const sinceMeal=elapsed-route.depart;
     if(sinceMeal>=returnDuration)return;
     const ratio=width/route.width;
@@ -167,12 +226,25 @@ export class FeedingObservation {
       step.yaw=viewHeading(route.from.yaw,ratio)+viewTurn(route.from.yaw,route.approachTurn,ratio)*smoothstep(pivot,0,1);
       if(swimming){
         const foodHeight=1.8*Math.max(0,1-age/landing);
-        step.clearance=lerp(step.clearance,Math.max(.38,foodHeight-f.halfHeight),blend);
+        step.clearance=lerp(step.clearance,Math.max(.20,foodHeight-f.halfHeight),blend);
         step.clipRate=lerp(step.clipRate,1.05,blend);
-      }else{
+      }else if(walking){
         step.clipRate=.24+.62*Math.sin(Math.PI*pivot)+Math.sin(Math.PI*stride);
-        const search=progress(elapsed-route.atFood,route.depart-route.atFood);
-        step.noseDip=.05*Math.sin(2*Math.PI*search)**2;
+      }else if(f.id==='takaebi'){
+        step.clearance=lerp(step.clearance,.008,blend);
+        step.clipRate=lerp(step.clipRate,.35,blend);
+      }
+      const shrimp=f.id==='takaebi';
+      const stroke=biteStroke(age,times,shrimp ? .52 : .24,shrimp ? .40 : .27);
+      step.bite=stroke;
+      if(f.id==='akakasago'){
+        // A short forward strike with the +X-facing head, then recoil to the waiting pose.
+        const thrust=f.length*.16*scale*stroke;
+        step.dx+=Math.cos(step.yaw)*thrust/width;
+        step.dz-=Math.sin(step.yaw)*thrust;
+        step.noseDip=-.24*stroke;
+      }else{
+        step.noseDip=(walking ? .10 : shrimp ? .12 : .16)*stroke;
       }
     }else{
       const walkTime=returnDuration-route.departureTime-route.joinTime;
@@ -185,8 +257,10 @@ export class FeedingObservation {
       step.yaw=viewHeading(route.facing,ratio)+viewTurn(route.facing,route.departTurn,ratio)*smoothstep(pivot,0,1)
         +viewTurn(route.homeYaw,route.joinTurn,ratio)*smoothstep(align,0,1);
       if(swimming){
-        step.clearance=lerp(.38,step.clearance,smoothstep(sinceMeal,0,returnDuration));
-      }else{
+        step.clearance=lerp(.20,step.clearance,smoothstep(sinceMeal,0,returnDuration));
+      }else if(f.id==='takaebi'){
+        step.clearance=lerp(.008,step.clearance,smoothstep(sinceMeal,0,returnDuration));
+      }else if(walking){
         const speed=route.homeDistance*6*stride*(1-stride)/walkTime;
         const stepping=Math.min(1.5,4*speed)+.65*(Math.sin(Math.PI*pivot)+Math.sin(Math.PI*align));
         step.clipRate=lerp(stepping,step.clipRate,smoothstep(sinceMeal,returnDuration-.4,returnDuration));

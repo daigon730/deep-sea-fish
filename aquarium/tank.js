@@ -4,7 +4,8 @@ import {habitats, motion, sandHeight, sandVertex} from './ecology.js?v=return1';
 import {connectVR} from './vr.js?v=grip2';
 import {setupFishGrabbing} from './vr-grab.js?v=long-grip1';
 import {makeGripClip} from './grip-motion.js?v=long-grip1';
-import {FeedingObservation} from './feeding.js?v=return2';
+import {FeedingObservation} from './feeding.js?v=meals1';
+import {feedingPose} from './feeding-pose.js?v=meals1';
 import {walkingContact,alignWalkingContact,addWalkingSand} from './sand-contact.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const $=s=>document.querySelector(s), root=$('#glass'), status=$('#status'), tau=Math.PI*2;
@@ -28,7 +29,7 @@ let vrAvailable=false;
 function explain(id, specimen=null){
   selectedId=id;
   $('#quest-link').hidden=true;
-  const responder=[feeding.swimmer,feeding.walker].find(f=>f?.id===id);
+  const responder=feeding.responder(id);
   selectedFish=specimen ?? (followed?.id===id ? followed : responder) ?? fish.find(f=>f.id===id);
   const [name,detail]=facts[id];
   $('#name').textContent=name;
@@ -113,7 +114,8 @@ async function populate(id,size,animation,file=id+'.glb') {
     const contact=id==='kihoubou'?walkingContact(obj,scene):null;
     const halfSize=dim.clone().multiplyScalar(scaled.scale.x*.5);
     const grabBounds=new T.Box3(halfSize.clone().negate(),halfSize).expandByScalar(.025);
-    fish.push({id,path,mix,baseAction,gripClip,anchor,length,contact,grabBounds,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
+    const mealPose=feedingPose(id,obj,mix,baseAction,center,scaled.scale.x);
+    fish.push({id,path,mix,baseAction,gripClip,feedingPose:mealPose,anchor,length,contact,grabBounds,halfHeight:dim.y*scaled.scale.y/2,axis,phase:Math.random()*tau,direction,pointed});
   }
   if(selectedId===id && !selectedFish && !$('#info').hidden)explain(id);
   readySpecies++;
@@ -211,11 +213,18 @@ stopButton.onclick=()=>{
 };
 function refreshObservationUI(){
   const active=feeding.phase!=='idle';
-  feedButton.disabled=active || paused || !fish.some(f=>f.id==='kihoubou') || !fish.some(f=>f.id==='sumikuiuo');
+  feedButton.disabled=active || paused || !fish.length;
   feedButton.textContent=active?'給餌中':'餌をまく';
   if(active){
-    hint.textContent={sinking:'沈む餌にスミクイウオが近づきます',bottom:'キホウボウが砂底の餌を探ります',
-      returning:'餌を探し終えたキホウボウが歩き出します'}[feeding.phase];
+    const subject=followed?.id ?? feeding.focus?.id;
+    const observing={
+      sumikuiuo:'スミクイウオが沈む餌に近づき、口を開いてくわえます',
+      akakasago:'アカカサゴが海底の近くで餌に飛びつきます',
+      takaebi:'タカエビが砂底の餌を前脚で口元に運びます',
+      kihoubou:'キホウボウが砂底を歩き、口先で餌を探ります'
+    };
+    hint.textContent=feeding.phase==='returning'?'食べ終えた生き物がいつもの動きに戻ります'
+      : observing[subject] ?? (feeding.phase==='sinking'?'沈む餌をスミクイウオがくわえます':'砂底ではキホウボウとタカエビが餌を探ります');
   }else{
     hint.textContent=followed
       ? facts[followed.id][0]+'を追従中　·　'+(touchDisplay.matches?'2本指で拡大・縮小':'ホイールで拡大・縮小')
@@ -223,9 +232,11 @@ function refreshObservationUI(){
   }
 }
 feedButton.onclick=()=>{
-  if(paused || !feeding.start(fish,followed,time,displayWidth,specimenScale))return;
+  if(paused || feeding.phase!=='idle')return;
+  const focus=(!$('#info').hidden && selectedFish) || followed;
+  if(focus && focus!==followed)setFollow(focus);
+  if(!feeding.start(fish,focus,time,displayWidth,specimenScale))return;
   $('#info').hidden=true;
-  if(followed && followed!==feeding.walker && followed!==feeding.swimmer)setFollow(null);
   if(!followed){
     const target=new T.Vector3(feeding.x*displayWidth,groundAt(feeding.x*displayWidth,feeding.z)+.7,feeding.z);
     const screen=target.clone().project(camera);
@@ -301,11 +312,11 @@ function groundAt(x,z){return T.MathUtils.lerp(sandHeight(x,z),-1,frontBlend);}
 function positionFish(t){
   const scale=specimenScale;
   const oldPhase=feeding.phase;
-  feeding.update(t,displayWidth,scale,groundAt);
+  feeding.update(t);
   if(feeding.phase!==oldPhase)refreshObservationUI();
   for(const f of fish){
     const step=motion(f,t,displayWidth);
-    if(feeding.phase!=='idle')feeding.steer(f,step,t,displayWidth);
+    if(feeding.phase!=='idle')feeding.steer(f,step,t,displayWidth,scale);
     const x=(f.anchor.x+step.dx)*displayWidth,z=f.anchor.z+step.dz;
     // The frontal photograph projects its sand onto y=-1. Inside, sample the actual triangles.
     const ground=groundAt(x,z);
@@ -318,11 +329,13 @@ function positionFish(t){
         (sandHeight(x,z-.04)-sandHeight(x,z+.04))*slope/.08).normalize();
       f.path.quaternion.setFromAxisAngle(up,f.axis+step.yaw);
       f.path.quaternion.premultiply(tilt.setFromUnitVectors(up,normal));
-      if(step.noseDip)f.path.rotateZ(step.noseDip);
     }
+    if(step.noseDip)f.path.rotateZ(step.noseDip);
+    f.feedingPose.sample(step.bite || 0);
     if(f.contact)alignWalkingContact(f,groundAt);
     if(f.mix)f.mix.timeScale=step.clipRate;
   }
+  feeding.drawFood(t,displayWidth,scale,groundAt);
 }
 renderer.xr.addEventListener('sessionstart',updateGallery);
 renderer.xr.addEventListener('sessionend',pose);
