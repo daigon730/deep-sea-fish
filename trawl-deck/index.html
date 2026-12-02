@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#123e44">
+<title>底引き網漁・船上の選別体験｜野間池 海の教室</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23133f43'/%3E%3Cpath d='M4 17h24l-5 6H9zM11 15v-5h8l3 5' fill='%23f6e7c6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<header class="top"><div class="bar">
+  <div class="brand"><span class="brand-symbol" data-icon="ship"></span><span>野間池 海の教室</span></div>
+  <nav aria-label="教材のサポート"><button id="sources" class="nav-btn"><i data-icon="book"></i>漁の資料</button><button id="settings" class="nav-btn"><i data-icon="sliders"></i>体験設定</button></nav>
+</div></header>
+<main>
+  <div class="mast"><div class="location"><i data-icon="pin"></i>鹿児島県 南さつま市<span></span>野間池漁港</div>
+  <h1>底引き網漁<span class="title-dot">・</span>船上の選別体験</h1></div>
+  <div class="experience">
+    <section id="viewer" class="viewer" aria-label="漁の体験画面">
+      <img id="cover" class="layer" src="./art/departure.jpg" alt="朝焼けの海を進む漁船の挿絵">
+      <canvas id="diagram" class="layer" aria-label="海面を進む船と海底に下りる網の断面図" hidden></canvas>
+      <canvas id="world" class="layer" aria-label="甲板の立体表示。ドラッグまたは矢印キーで見回す" tabindex="0" hidden></canvas>
+      <div class="view-tag"><span></span><b id="view-tag">出港の風景</b></div>
+      <button id="vr" class="vr-open" hidden>VRで甲板に入る</button><button id="home-view" class="view-home" aria-label="視点を正面に戻す" title="視点を正面に戻す" hidden><i data-icon="center"></i></button>
+      <div id="plate" class="plate"><div class="plate-label" id="plate-label">NOMAIKE FISHING PORT</div><h2 id="plate-title">野間池から、海へ。</h2></div>
+      <div class="frame-bottom"><span id="figure-note">野間池の沖をゆく漁船のイメージ</span><span aria-hidden="true" id="frame-count">01 / 03</span></div>
+    </section>
+    <section class="guide" aria-label="体験の進め方">
+      <div class="guide-top"><span class="step-no"><span></span><b id="stage-count">STEP 01</b><span id="stage-total">/ 03</span></span><i id="stage-icon" data-icon="compass"></i></div>
+      <h2 id="stage-title" tabindex="-1">漁の流れを知る</h2>
+      <div id="controls"></div>
+      <div id="feedback" role="status" aria-live="polite"></div>
+    </section>
+  </div>
+  <section class="logbook" aria-labelledby="log-title">
+    <div class="loghead"><h2 id="log-title"><i data-icon="log"></i>航海の記録</h2><span id="log-progress">0 / 3 工程</span></div>
+    <ol id="route"><li><i data-icon="ship"></i><div><small>01　出港</small><strong>漁の流れを知る</strong></div></li><li><i data-icon="net"></i><div><small>02　揚網</small><strong>網が上がる場面を見る</strong></div></li><li><i data-icon="basket"></i><div><small>03　選別</small><strong>甲板で選り分ける</strong></div></li></ol>
+  </section>
+</main>
+<dialog id="sheet"><div class="sheet-head"><h2 id="sheet-title"></h2><button id="close-sheet" aria-label="閉じる"><i data-icon="close"></i></button></div><div id="sheet-body"></div></dialog>
+<noscript>この船上体験を使うにはブラウザの JavaScript を有効にしてください。</noscript>
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>
